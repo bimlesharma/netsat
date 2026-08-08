@@ -21,6 +21,7 @@ export default function TrafficPage() {
   const [logs, setLogs] = useState<DnsLog[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'allowed' | 'blocked'>('all');
   const [isLive, setIsLive] = useState(true);
   const [limit, setLimit] = useState(200);
 
@@ -52,12 +53,20 @@ export default function TrafficPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLive, limit]);
 
-  const filteredLogs = logs.filter(
-    (log) =>
+  const filteredLogs = logs.filter((log) => {
+    const matchesSearch = 
       log.domain.toLowerCase().includes(searchTerm.toLowerCase()) ||
       (log.hostname || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      log.device_ip.includes(searchTerm)
-  );
+      log.device_ip.includes(searchTerm);
+      
+    if (!matchesSearch) return false;
+
+    const isBlocked = log.action === 'blocked' || log.action.startsWith('Filtered');
+    if (statusFilter === 'allowed' && isBlocked) return false;
+    if (statusFilter === 'blocked' && !isBlocked) return false;
+
+    return true;
+  });
 
   return (
     <div>
@@ -82,6 +91,16 @@ export default function TrafficPage() {
             />
           </div>
           
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as 'all' | 'allowed' | 'blocked')}
+            className="px-3 py-2 rounded-xl bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.06)] border border-border text-sm text-foreground outline-none cursor-pointer"
+          >
+            <option value="all" className="bg-background">All Status</option>
+            <option value="allowed" className="bg-background">Allowed Only</option>
+            <option value="blocked" className="bg-background">Blocked Only</option>
+          </select>
+
           <select
             value={limit}
             onChange={(e) => setLimit(Number(e.target.value))}
@@ -164,17 +183,24 @@ export default function TrafficPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5">
-                        {log.action === 'blocked' || log.action.startsWith('Filtered') ? (
-                          <>
-                            <ShieldAlert size={14} className="text-rose-500" />
-                            <span className="text-xs text-rose-500 font-medium">Blocked</span>
-                          </>
-                        ) : (
-                          <>
-                            <ShieldCheck size={14} className="text-emerald-500" />
-                            <span className="text-xs text-emerald-500 font-medium">Allowed</span>
-                          </>
+                      <div className="flex flex-col gap-0.5">
+                        <div className="flex items-center gap-1.5">
+                          {log.action === 'blocked' || log.action.startsWith('Filtered') ? (
+                            <>
+                              <ShieldAlert size={14} className="text-rose-500" />
+                              <span className="text-xs text-rose-500 font-medium">Blocked</span>
+                            </>
+                          ) : (
+                            <>
+                              <ShieldCheck size={14} className="text-emerald-500" />
+                              <span className="text-xs text-emerald-500 font-medium">Allowed</span>
+                            </>
+                          )}
+                        </div>
+                        {log.action !== 'allowed' && log.action !== 'blocked' && (
+                          <span className="text-[9px] text-muted-foreground ml-[22px] opacity-70">
+                            {log.action.replace('Filtered', '')}
+                          </span>
                         )}
                       </div>
                     </td>
