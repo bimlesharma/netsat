@@ -20,7 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <div className="absolute -inset-10 z-0 bg-holographic-grid pointer-events-none" />
         <Sidebar />
         <main className="flex-1 h-full flex flex-col min-h-0 relative z-10 overflow-hidden">
-          <div className="p-4 sm:p-6 lg:p-6 w-full h-full flex flex-col min-h-0 mx-auto overflow-hidden">
+          <div className="p-4 sm:p-6 lg:p-6 w-full h-full flex flex-col min-h-0 mx-auto overflow-y-auto custom-scrollbar">
             {children}
           </div>
         </main>
