@@ -231,6 +231,59 @@ function getHostInterfaces(): ArpEntry[] {
   return list;
 }
 
+async function upsertDevice(mac: string, ip: string, providedHostname: string, isHost: boolean = false) {
+  const [vendorRes, existingRes, resolvedHostname] = await Promise.all([
+    isHost ? 'Native Host (Current Device)' : lookupVendor(mac),
+    clickhouse.query({
+      query: `SELECT ip, label FROM devices FINAL WHERE mac = '${esc(mac)}' LIMIT 1`,
+      format: 'JSONEachRow',
+    }).then(r => r.json<{ ip: string; label: string }>()),
+    providedHostname ? providedHostname : isHost ? (os.hostname() || 'Native Device') : resolveHostname(ip)
+  ]);
+
+  const existing = existingRes.length > 0 ? existingRes[0] : null;
+  const existingIp = existing?.ip || '';
+  const existingLabel = existing?.label || '';
+  const vendor = isHost ? vendorRes : existing ? vendorRes || '' : vendorRes;
+
+  if (existingIp && existingIp !== ip) {
+    console.log(`[discovery] IP changed for ${mac}: ${existingIp} -> ${ip}`);
+    await clickhouse.command({
+      query: `INSERT INTO device_ip_history (timestamp, mac, ip) VALUES (now(), '${esc(mac)}', '${esc(ip)}')`
+    }).catch(() => {});
+  } else if (!existing) {
+    // New device first time seen
+    await clickhouse.command({
+      query: `INSERT INTO device_ip_history (timestamp, mac, ip) VALUES (now(), '${esc(mac)}', '${esc(ip)}')`
+    }).catch(() => {});
+  }
+
+  const finalHostname = resolvedHostname || (isHost ? (os.hostname() || 'Native Workstation') : '');
+
+  await clickhouse.command({
+    query: `INSERT INTO devices (mac, ip, hostname, vendor, label, first_seen, last_seen)
+            VALUES (
+              '${esc(mac)}',
+              '${esc(ip)}',
+              '${esc(finalHostname)}',
+              '${esc(vendor)}',
+              '${esc(existingLabel)}',
+              now(),
+              now()
+            )`,
+  });
+
+  deviceIpToMac.set(ip, mac);
+  
+  if (!existing) {
+    const displayName = finalHostname || vendor || ip;
+    await sendAlert(`🆕 **New device** detected!\n**IP**: \`${ip}\`  **MAC**: \`${mac}\`  **Name**: ${displayName}`);
+    console.log(`[discovery] New device detected: ${ip} (${mac}) ${vendor}`);
+  }
+
+  return !existing;
+}
+
 async function runArpScan() {
   console.log('[arp] Starting ARP scan with arp-scan...');
   try {
@@ -252,48 +305,80 @@ async function runArpScan() {
 
     for (const { ip, mac } of entries) {
       deviceIpToMac.set(ip, mac);
-      const isHost = hostIfaces.some(h => h.mac === mac);
-      const isNew = !knownMacs.has(mac);
-      const [hostname, vendor] = await Promise.all([
-        isHost ? (os.hostname() || 'Native Device') : resolveHostname(ip),
-        isHost ? 'Native Host (Current Device)' : lookupVendor(mac),
-      ]);
-      // Rate-limit OUI API: 1 req/s
-      if (!isHost) await sleep(1100);
-
-      // Preserve existing label — do NOT overwrite a manually-set AP assignment
-      // by reading current label first and keeping it if already set
-      const existingLabelRes = await clickhouse.query({
-        query: `SELECT label FROM devices FINAL WHERE mac = '${esc(mac)}' LIMIT 1`,
-        format: 'JSONEachRow',
-      });
-      const existingRows = await existingLabelRes.json<{ label: string }>();
-      const existingLabel = existingRows.length > 0 ? existingRows[0].label : '';
-
-      await clickhouse.command({
-        query: `INSERT INTO devices (mac, ip, hostname, vendor, label, first_seen, last_seen)
-                VALUES (
-                  '${esc(mac)}',
-                  '${esc(ip)}',
-                  '${esc(isHost && !hostname ? (os.hostname() || 'Native Workstation') : hostname)}',
-                  '${esc(vendor)}',
-                  '${esc(existingLabel)}',
-                  now(),
-                  now()
-                )`,
-      });
-
-      if (isNew) {
-        const displayName = hostname || vendor || ip;
-        await sendAlert(
-          `🆕 **New device** on the network!\n**IP**: \`${ip}\`  **MAC**: \`${mac}\`  **Name**: ${displayName}`
-        );
-        console.log(`[arp] New device detected: ${ip} (${mac}) ${vendor}`);
-      }
+      await upsertDevice(mac, ip, '', hostIfaces.some(h => h.mac === mac));
     }
     console.log(`[arp] Upserted ${entries.length} devices into DB.`);
   } catch (e) {
     console.error('[arp] ARP scan failed:', e);
+  }
+}
+
+// ─── Tenda DHCP Scraper (Primary Discovery) ───────────────────────────────────
+
+async function runTendaDiscovery() {
+  console.log('[tenda] Fetching network DHCP state from Main Router...');
+  const routers = await getRouters();
+  const main = routers.find(r => r.ip === '192.168.0.1');
+  if (!main) {
+    console.log('[tenda] Main router 192.168.0.1 not found in DB.');
+    return;
+  }
+  const user = process.env.ROUTER_ADMIN_USER ?? 'admin';
+  const pass = process.env.ROUTER_ADMIN_PASS ?? 'admin';
+  
+  try {
+    const base = `http://${main.ip}`;
+    const b64Pass = Buffer.from(pass).toString('base64');
+    const loginRes = await fetch(`${base}/login/Auth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Mozilla/5.0' },
+      body: `password=${encodeURIComponent(b64Pass)}`,
+      signal: AbortSignal.timeout(6000),
+      redirect: 'manual',
+    });
+    const cookie = loginRes.headers.get('set-cookie') ?? '';
+    console.log(`[tenda] Login status: ${loginRes.status}, Cookie: ${cookie}`);
+    const sessionCookie = cookie.split(';')[0];
+    if (!sessionCookie) return;
+    
+    let clients: any[] = [];
+    for (const path of ['/goform/getQos?modules=localhost,onlineList', '/goform/DhcpList', '/goform/getDhcpList']) {
+      try {
+        // Tenda router returns malformed HTTP headers (missing CR) which crashes Node's fetch.
+        // We use curl here as a resilient fallback.
+        const cmd = `curl -s -b "${sessionCookie}" "${base}${path}"`;
+        const { stdout } = await execAsync(cmd, { timeout: 5000 });
+        if (stdout) {
+          const parsed = JSON.parse(stdout);
+          const list = parsed.onlineList ?? parsed.dhcpList ?? parsed.clientList ?? parsed.hostList ?? [];
+          if (list.length > 0) {
+            clients = list;
+            break;
+          }
+        }
+      } catch (e) {
+        // Try next path
+      }
+    }
+    
+    if (clients.length > 0) {
+      console.log(`[tenda] Found ${clients.length} devices from DHCP list.`);
+      const hostIfaces = getHostInterfaces();
+      for (const c of clients) {
+        const mac = (c.qosListMac ?? c.mac ?? c.MAC ?? c.macAddr ?? '').toLowerCase();
+        const ip = c.qosListIP ?? c.ip ?? '';
+        const hostname = c.qosListRemark || c.qosListHostname || c.hostname || c.hostName || c.devName || '';
+        if (mac && ip) {
+          const isHost = hostIfaces.some(h => h.mac === mac);
+          await upsertDevice(mac, ip, hostname, isHost);
+          if (!isHost) await sleep(1100); // Rate limit OUI lookups
+        }
+      }
+    } else {
+      console.log('[tenda] DHCP list empty or endpoint not found.');
+    }
+  } catch (e) {
+    console.error('[tenda] Scrape failed:', e);
   }
 }
 
@@ -770,7 +855,11 @@ async function startWorker() {
   // First speed test after 30s
   setTimeout(() => runSpeedTest(), 30_000);
 
-  console.log('✅ Worker running. Ping: 30s | ARP: 5min | AP-scrape: 5min | Speed: 2h');
+  // Tenda Discovery every 2 minutes, and once immediately
+  setTimeout(() => runTendaDiscovery(), 5000);
+  cron.schedule('*/2 * * * *', () => { runTendaDiscovery(); });
+
+  console.log('✅ Worker running. Ping: 30s | Tenda: 2m | ARP: 5min | AP-scrape: 5min | Speed: 2h');
 }
 
 startWorker();
