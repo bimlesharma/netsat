@@ -165,7 +165,7 @@ export default function TrafficPage() {
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       <div className="flex items-center gap-1.5">
-                        {log.action === 'blocked' ? (
+                        {log.action === 'blocked' || log.action.startsWith('Filtered') ? (
                           <>
                             <ShieldAlert size={14} className="text-rose-500" />
                             <span className="text-xs text-rose-500 font-medium">Blocked</span>
