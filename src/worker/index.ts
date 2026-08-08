@@ -820,7 +820,7 @@ async function syncAdguardLogs() {
 
   try {
     const auth = Buffer.from(`${adguardUser}:${adguardPass}`).toString('base64');
-    const res = await fetch('http://localhost:80/control/querylog', {
+    const res = await fetch('http://localhost:80/control/querylog?limit=1000', {
       headers: { 'Authorization': `Basic ${auth}` }
     });
     if (!res.ok) return;

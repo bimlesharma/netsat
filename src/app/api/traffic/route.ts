@@ -7,6 +7,8 @@ export async function GET(request: Request) {
     const limit = parseInt(searchParams.get('limit') || '100', 10);
     const domain = searchParams.get('domain');
     const mac = searchParams.get('mac');
+    const type = searchParams.get('type');
+    const status = searchParams.get('status');
 
     let query = `
       SELECT
@@ -26,8 +28,16 @@ export async function GET(request: Request) {
 
     const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
-    if (domain) query += ` AND d.domain LIKE '%${esc(domain)}%'`;
-    if (mac) query += ` AND d.device_mac = '${esc(mac)}'`;
+    if (domain) {
+      const searchTerm = esc(domain);
+      query += ` AND (d.domain ILIKE '%${searchTerm}%' OR dev.hostname ILIKE '%${searchTerm}%' OR d.device_ip ILIKE '%${searchTerm}%')`;
+    }
+    if (mac && mac !== 'all') query += ` AND d.device_mac = '${esc(mac)}'`;
+    if (type && type !== 'all') query += ` AND d.type = '${esc(type)}'`;
+    if (status && status !== 'all') {
+      if (status === 'blocked') query += ` AND (d.action = 'blocked' OR d.action LIKE 'Filtered%')`;
+      if (status === 'allowed') query += ` AND (d.action = 'allowed' OR d.action = 'NotFiltered')`;
+    }
     
     query += ` ORDER BY timestamp DESC LIMIT ${limit}`;
 

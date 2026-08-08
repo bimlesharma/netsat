@@ -286,296 +286,300 @@ export default function SpeedPage() {
         </button>
       </PageHeader>
 
-      {/* LIVE SPEEDOMETER GAUGE CARD (Active during Run Now) */}
-      {running && (
-        <div className="gradient-border-box p-5 sm:p-7 mb-6 animate-in fade-in zoom-in-95 duration-200">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-[rgba(255,255,255,0.08)]">
-            <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-[rgba(45,244,255,0.15)] border border-[rgba(45,244,255,0.3)] text-primary shadow-[0_0_20px_rgba(45,244,255,0.3)]">
-                <Radio size={20} className="animate-pulse" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-base font-extrabold text-foreground">
-                    Live Speedtest in Progress
-                  </h3>
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#10b981] pulse-green" />
-                </div>
-                <p className="text-xs text-[#a1a1aa] mt-0.5">
-                  ISP: <span className="text-primary font-semibold">{live.isp || 'UV Fiber'}</span> · Server: <span className="text-foreground font-semibold">{live.serverName}</span> {live.serverLocation && `(${live.serverLocation})`}
-                </p>
-              </div>
-            </div>
-            <Badge variant={live.phase === 'download' ? 'cyan' : live.phase === 'upload' ? 'purple' : 'online'} dot>
-              {live.phase === 'init'
-                ? 'Connecting...'
-                : live.phase === 'ping'
-                ? 'Testing Latency'
-                : live.phase === 'download'
-                ? 'Measuring Download'
-                : live.phase === 'upload'
-                ? 'Measuring Upload'
-                : 'Finalizing'}
-            </Badge>
-          </div>
-
-          {/* Live Speed Numbers Display */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-            {/* Live Download */}
-            <div
-              className={`p-4 rounded-xl transition-all duration-200 ${
-                live.phase === 'download'
-                  ? 'bg-[rgba(45,244,255,0.1)] border border-[rgba(45,244,255,0.4)] shadow-[0_0_25px_rgba(45,244,255,0.15)]'
-                  : 'bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">Download</span>
-                <ArrowDown size={15} className={live.phase === 'download' ? 'text-primary animate-bounce' : 'text-muted-foreground'} />
-              </div>
-              <p className="text-3xl sm:text-4xl font-black tracking-tight text-primary">
-                {live.liveDownloadMbps > 0 ? live.liveDownloadMbps.toFixed(1) : '—'}
-              </p>
-              <p className="text-[11px] text-muted-foreground mt-1 font-mono">Mbps</p>
-            </div>
-
-            {/* Live Upload */}
-            <div
-              className={`p-4 rounded-xl transition-all duration-200 ${
-                live.phase === 'upload'
-                  ? 'bg-[rgba(168,85,247,0.1)] border border-[rgba(168,85,247,0.4)] shadow-[0_0_25px_rgba(168,85,247,0.15)]'
-                  : 'bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">Upload</span>
-                <ArrowUp size={15} className={live.phase === 'upload' ? 'text-[#c084fc] animate-bounce' : 'text-muted-foreground'} />
-              </div>
-              <p className="text-3xl sm:text-4xl font-black tracking-tight text-[#c084fc]">
-                {live.liveUploadMbps > 0 ? live.liveUploadMbps.toFixed(1) : '—'}
-              </p>
-              <p className="text-[11px] text-muted-foreground mt-1 font-mono">Mbps</p>
-            </div>
-
-            {/* Live Ping */}
-            <div className="p-4 rounded-xl bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">Ping</span>
-                <Activity size={15} className="text-emerald-500" />
-              </div>
-              <p className="text-3xl sm:text-4xl font-black tracking-tight text-emerald-500">
-                {live.livePingMs > 0 ? live.livePingMs.toFixed(1) : '—'}
-              </p>
-              <p className="text-[11px] text-muted-foreground mt-1 font-mono">ms</p>
-            </div>
-
-            {/* Live Jitter */}
-            <div className="p-4 rounded-xl bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">Jitter</span>
-                <Zap size={15} className="text-amber-500" />
-              </div>
-              <p className="text-3xl sm:text-4xl font-black tracking-tight text-amber-500">
-                {live.liveJitterMs > 0 ? live.liveJitterMs.toFixed(1) : '—'}
-              </p>
-              <p className="text-[11px] text-muted-foreground mt-1 font-mono">ms</p>
-            </div>
-          </div>
-
-          {/* Progress Bar */}
-          <div className="w-full bg-[rgba(255,255,255,0.06)] rounded-full h-2 overflow-hidden">
-            <div
-              className="bg-gradient-to-r from-[#2df4ff] via-[#8b5cf6] to-[#10b981] h-full transition-all duration-300 ease-out"
-              style={{ width: `${Math.min(100, Math.max(5, live.progress * 100))}%` }}
-            />
-          </div>
-        </div>
-      )}
-
-      {/* Success Notification Banner */}
-      {runMsg && (
-        <div
-          className={`p-3.5 rounded-xl border mb-6 flex items-center gap-3 text-xs font-semibold ${
-            runMsg.success
-              ? 'bg-[rgba(16,185,129,0.12)] border-[rgba(16,185,129,0.3)] text-[#34d399]'
-              : 'bg-[rgba(244,63,94,0.12)] border-[rgba(244,63,94,0.3)] text-[#fda4af]'
-          }`}
-        >
-          <CheckCircle2 size={16} className="shrink-0" />
-          <span>{runMsg.text}</span>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <StatCardSkeleton />
-            <StatCardSkeleton />
-            <StatCardSkeleton />
-          </div>
-          <ChartSkeleton />
-        </div>
-      ) : (
-        <>
-          {/* Latest Result Hero Banner (When not actively running) */}
-          {latest && !running && (
-            <div className="gradient-border-box p-5 sm:p-6 mb-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-                <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                  Latest Test — {formatDistanceIST(latest.timestamp)} · via {latest.server_name}
-                </p>
-                <Badge variant="cyan">Ookla CLI Verified</Badge>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
-                {[
-                  { icon: ArrowDown, label: 'Download', value: latest.download_mbps.toFixed(1), unit: 'Mbps', color: speedColor(latest.download_mbps) },
-                  { icon: ArrowUp, label: 'Upload', value: latest.upload_mbps.toFixed(1), unit: 'Mbps', color: speedColor(latest.upload_mbps) },
-                  { icon: Activity, label: 'Ping', value: latest.ping_ms.toFixed(1), unit: 'ms', color: latest.ping_ms < 20 ? '#10b981' : '#f59e0b' },
-                  { icon: Zap, label: 'Jitter', value: latest.jitter_ms.toFixed(1), unit: 'ms', color: latest.jitter_ms < 5 ? '#10b981' : '#f59e0b' },
-                ].map(({ icon: Icon, label, value, unit, color }) => (
-                  <div key={label} className="p-3.5 rounded-xl bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]">
-                    <div className="flex justify-center mb-2">
-                      <Icon size={16} style={{ color }} />
-                    </div>
-                    <p className="text-[10.5px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">{label}</p>
-                    <p className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color }}>{value}</p>
-                    <p className="text-[11px] text-muted-foreground">{unit}</p>
+      <div className="flex-1 min-h-0 flex flex-col md:rounded-[1.25rem] md:border md:border-[rgba(45,244,255,0.15)] bg-[#09090c]/95 backdrop-blur-3xl shadow-[0_0_50px_rgba(45,244,255,0.05)] p-4 sm:p-5 overflow-hidden">
+        <div className="h-full overflow-y-auto custom-scrollbar pr-1">
+          {/* LIVE SPEEDOMETER GAUGE CARD (Active during Run Now) */}
+          {running && (
+            <div className="gradient-border-box p-5 sm:p-7 mb-6 animate-in fade-in zoom-in-95 duration-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-[rgba(255,255,255,0.08)]">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-xl bg-[rgba(45,244,255,0.15)] border border-[rgba(45,244,255,0.3)] text-primary shadow-[0_0_20px_rgba(45,244,255,0.3)]">
+                    <Radio size={20} className="animate-pulse" />
                   </div>
-                ))}
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base font-extrabold text-foreground">
+                        Live Speedtest in Progress
+                      </h3>
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#10b981] pulse-green" />
+                    </div>
+                    <p className="text-xs text-[#a1a1aa] mt-0.5">
+                      ISP: <span className="text-primary font-semibold">{live.isp || 'UV Fiber'}</span> · Server: <span className="text-foreground font-semibold">{live.serverName}</span> {live.serverLocation && `(${live.serverLocation})`}
+                    </p>
+                  </div>
+                </div>
+                <Badge variant={live.phase === 'download' ? 'cyan' : live.phase === 'upload' ? 'purple' : 'online'} dot>
+                  {live.phase === 'init'
+                    ? 'Connecting...'
+                    : live.phase === 'ping'
+                    ? 'Testing Latency'
+                    : live.phase === 'download'
+                    ? 'Measuring Download'
+                    : live.phase === 'upload'
+                    ? 'Measuring Upload'
+                    : 'Finalizing'}
+                </Badge>
+              </div>
+
+              {/* Live Speed Numbers Display */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+                {/* Live Download */}
+                <div
+                  className={`p-4 rounded-xl transition-all duration-200 ${
+                    live.phase === 'download'
+                      ? 'bg-[rgba(45,244,255,0.1)] border border-[rgba(45,244,255,0.4)] shadow-[0_0_25px_rgba(45,244,255,0.15)]'
+                      : 'bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">Download</span>
+                    <ArrowDown size={15} className={live.phase === 'download' ? 'text-primary animate-bounce' : 'text-muted-foreground'} />
+                  </div>
+                  <p className="text-3xl sm:text-4xl font-black tracking-tight text-primary">
+                    {live.liveDownloadMbps > 0 ? live.liveDownloadMbps.toFixed(1) : '—'}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-1 font-mono">Mbps</p>
+                </div>
+
+                {/* Live Upload */}
+                <div
+                  className={`p-4 rounded-xl transition-all duration-200 ${
+                    live.phase === 'upload'
+                      ? 'bg-[rgba(168,85,247,0.1)] border border-[rgba(168,85,247,0.4)] shadow-[0_0_25px_rgba(168,85,247,0.15)]'
+                      : 'bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">Upload</span>
+                    <ArrowUp size={15} className={live.phase === 'upload' ? 'text-[#c084fc] animate-bounce' : 'text-muted-foreground'} />
+                  </div>
+                  <p className="text-3xl sm:text-4xl font-black tracking-tight text-[#c084fc]">
+                    {live.liveUploadMbps > 0 ? live.liveUploadMbps.toFixed(1) : '—'}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-1 font-mono">Mbps</p>
+                </div>
+
+                {/* Live Ping */}
+                <div className="p-4 rounded-xl bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">Ping</span>
+                    <Activity size={15} className="text-emerald-500" />
+                  </div>
+                  <p className="text-3xl sm:text-4xl font-black tracking-tight text-emerald-500">
+                    {live.livePingMs > 0 ? live.livePingMs.toFixed(1) : '—'}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-1 font-mono">ms</p>
+                </div>
+
+                {/* Live Jitter */}
+                <div className="p-4 rounded-xl bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">Jitter</span>
+                    <Zap size={15} className="text-amber-500" />
+                  </div>
+                  <p className="text-3xl sm:text-4xl font-black tracking-tight text-amber-500">
+                    {live.liveJitterMs > 0 ? live.liveJitterMs.toFixed(1) : '—'}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground mt-1 font-mono">ms</p>
+                </div>
+              </div>
+
+              {/* Progress Bar */}
+              <div className="w-full bg-[rgba(255,255,255,0.06)] rounded-full h-2 overflow-hidden">
+                <div
+                  className="bg-gradient-to-r from-[#2df4ff] via-[#8b5cf6] to-[#10b981] h-full transition-all duration-300 ease-out"
+                  style={{ width: `${Math.min(100, Math.max(5, live.progress * 100))}%` }}
+                />
               </div>
             </div>
           )}
 
-          {/* Average KPIs */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-            <StatCard
-              label={`Avg Download (${timeRange})`}
-              value={avgDown > 0 ? `${avgDown.toFixed(1)} Mbps` : '—'}
-              subtitle="ISP downstream throughput"
-              icon={ArrowDown}
-              color={speedColor(avgDown)}
-            />
-            <StatCard
-              label={`Avg Upload (${timeRange})`}
-              value={avgUp > 0 ? `${avgUp.toFixed(1)} Mbps` : '—'}
-              subtitle="ISP upstream throughput"
-              icon={ArrowUp}
-              color={speedColor(avgUp)}
-            />
-            <StatCard
-              label={`Avg Ping (${timeRange})`}
-              value={avgPing > 0 ? `${avgPing.toFixed(1)} ms` : '—'}
-              subtitle="Gateway round-trip latency"
-              icon={Activity}
-              color={avgPing < 20 ? '#10b981' : '#f59e0b'}
-            />
-          </div>
-
-          {/* Speed History Chart */}
-          <div className="glass-card p-4 sm:p-6 mb-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-              <div>
-                <h2 className="text-base font-bold text-foreground">Speed Telemetry Over Time</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">Download & upload bandwidth trends in IST</p>
-              </div>
-
-              {/* Time Range Selector */}
-              <div className="flex items-center gap-1 bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] p-1 rounded-xl self-start sm:self-auto">
-                {(['24h', '7d', '30d'] as TimeRange[]).map(r => (
-                  <button
-                    key={r}
-                    onClick={() => {
-                      if (timeRange !== r) {
-                        setLoading(true);
-                        setTimeRange(r);
-                      }
-                    }}
-                    className={`btn-interactive px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
-                      timeRange === r
-                        ? 'bg-[rgba(45,244,255,0.15)] text-primary'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {r}
-                  </button>
-                ))}
-              </div>
+          {/* Success Notification Banner */}
+          {runMsg && (
+            <div
+              className={`p-3.5 rounded-xl border mb-6 flex items-center gap-3 text-xs font-semibold ${
+                runMsg.success
+                  ? 'bg-[rgba(16,185,129,0.12)] border-[rgba(16,185,129,0.3)] text-[#34d399]'
+                  : 'bg-[rgba(244,63,94,0.12)] border-[rgba(244,63,94,0.3)] text-[#fda4af]'
+              }`}
+            >
+              <CheckCircle2 size={16} className="shrink-0" />
+              <span>{runMsg.text}</span>
             </div>
+          )}
 
-            {chartData.length === 0 ? (
-              <div className="text-center py-16 text-xs text-muted-foreground">
-                <Server size={28} className="text-[#3f3f46] mx-auto mb-2" />
-                No speed test data in this range. Click &quot;Run Test Now&quot; to perform an on-demand test.
+          {loading ? (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <StatCardSkeleton />
+                <StatCardSkeleton />
+                <StatCardSkeleton />
               </div>
-            ) : (
-              <div className="w-full h-72 sm:h-80">
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="grad-down" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#2df4ff" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="#2df4ff" stopOpacity={0} />
-                      </linearGradient>
-                      <linearGradient id="grad-up" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#a855f7" stopOpacity={0.3} />
-                        <stop offset="95%" stopColor="#a855f7" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
-                    <XAxis dataKey="time" tick={{ fill: '#71717a', fontSize: 11 }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fill: '#71717a', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => `${v}M`} />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Legend formatter={v => <span className="text-xs text-[#a1a1aa] font-medium mr-3">{v}</span>} />
-                    <Area type="monotone" dataKey="Download" stroke="#2df4ff" strokeWidth={2} fill="url(#grad-down)" dot={false} />
-                    <Area type="monotone" dataKey="Upload" stroke="#a855f7" strokeWidth={2} fill="url(#grad-up)" dot={false} />
-                  </AreaChart>
-                </ResponsiveContainer>
-              </div>
-            )}
-          </div>
+              <ChartSkeleton />
+            </div>
+          ) : (
+            <>
+              {/* Latest Result Hero Banner (When not actively running) */}
+              {latest && !running && (
+                <div className="gradient-border-box p-5 sm:p-6 mb-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+                    <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                      Latest Test — {formatDistanceIST(latest.timestamp)} · via {latest.server_name}
+                    </p>
+                    <Badge variant="cyan">Ookla CLI Verified</Badge>
+                  </div>
 
-          {/* Results Table */}
-          {results.length > 0 && (
-            <div className="glass-card overflow-hidden">
-              <div className="p-4 border-b border-[rgba(255,255,255,0.06)]">
-                <h3 className="text-sm font-bold text-foreground">Speed Test Logs ({results.length})</h3>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse min-w-[650px]">
-                  <thead>
-                    <tr className="border-b border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.01)]">
-                      {['Time (IST)', 'Download', 'Upload', 'Ping', 'Jitter', 'Server'].map(h => (
-                        <th key={h} className="px-4 py-3.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[rgba(255,255,255,0.04)]">
-                    {[...results].reverse().slice(0, 50).map(r => (
-                      <tr key={r.id} className="hover:bg-[rgba(255,255,255,0.02)] transition-colors">
-                        <td className="px-4 py-3.5 text-xs text-[#a1a1aa] font-mono">
-                          {formatIST(r.timestamp, 'MMM d, HH:mm')}
-                        </td>
-                        <td className="px-4 py-3.5 font-bold text-sm font-mono" style={{ color: speedColor(r.download_mbps) }}>
-                          ↓ {r.download_mbps.toFixed(1)} Mbps
-                        </td>
-                        <td className="px-4 py-3.5 font-bold text-sm font-mono" style={{ color: speedColor(r.upload_mbps) }}>
-                          ↑ {r.upload_mbps.toFixed(1)} Mbps
-                        </td>
-                        <td className="px-4 py-3.5 text-xs text-foreground font-mono">{r.ping_ms.toFixed(1)}ms</td>
-                        <td className="px-4 py-3.5 text-xs text-muted-foreground font-mono">{r.jitter_ms.toFixed(1)}ms</td>
-                        <td className="px-4 py-3.5 text-xs text-muted-foreground">{r.server_name}</td>
-                      </tr>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+                    {[
+                      { icon: ArrowDown, label: 'Download', value: latest.download_mbps.toFixed(1), unit: 'Mbps', color: speedColor(latest.download_mbps) },
+                      { icon: ArrowUp, label: 'Upload', value: latest.upload_mbps.toFixed(1), unit: 'Mbps', color: speedColor(latest.upload_mbps) },
+                      { icon: Activity, label: 'Ping', value: latest.ping_ms.toFixed(1), unit: 'ms', color: latest.ping_ms < 20 ? '#10b981' : '#f59e0b' },
+                      { icon: Zap, label: 'Jitter', value: latest.jitter_ms.toFixed(1), unit: 'ms', color: latest.jitter_ms < 5 ? '#10b981' : '#f59e0b' },
+                    ].map(({ icon: Icon, label, value, unit, color }) => (
+                      <div key={label} className="p-3.5 rounded-xl bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]">
+                        <div className="flex justify-center mb-2">
+                          <Icon size={16} style={{ color }} />
+                        </div>
+                        <p className="text-[10.5px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">{label}</p>
+                        <p className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color }}>{value}</p>
+                        <p className="text-[11px] text-muted-foreground">{unit}</p>
+                      </div>
                     ))}
-                  </tbody>
-                </table>
+                  </div>
+                </div>
+              )}
+
+              {/* Average KPIs */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                <StatCard
+                  label={`Avg Download (${timeRange})`}
+                  value={avgDown > 0 ? `${avgDown.toFixed(1)} Mbps` : '—'}
+                  subtitle="ISP downstream throughput"
+                  icon={ArrowDown}
+                  color={speedColor(avgDown)}
+                />
+                <StatCard
+                  label={`Avg Upload (${timeRange})`}
+                  value={avgUp > 0 ? `${avgUp.toFixed(1)} Mbps` : '—'}
+                  subtitle="ISP upstream throughput"
+                  icon={ArrowUp}
+                  color={speedColor(avgUp)}
+                />
+                <StatCard
+                  label={`Avg Ping (${timeRange})`}
+                  value={avgPing > 0 ? `${avgPing.toFixed(1)} ms` : '—'}
+                  subtitle="Gateway round-trip latency"
+                  icon={Activity}
+                  color={avgPing < 20 ? '#10b981' : '#f59e0b'}
+                />
               </div>
-            </div>
+
+              {/* Speed History Chart */}
+              <div className="glass-card p-4 sm:p-6 mb-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                  <div>
+                    <h2 className="text-base font-bold text-foreground">Speed Telemetry Over Time</h2>
+                    <p className="text-xs text-muted-foreground mt-0.5">Download & upload bandwidth trends in IST</p>
+                  </div>
+
+                  {/* Time Range Selector */}
+                  <div className="flex items-center gap-1 bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] p-1 rounded-xl self-start sm:self-auto">
+                    {(['24h', '7d', '30d'] as TimeRange[]).map(r => (
+                      <button
+                        key={r}
+                        onClick={() => {
+                          if (timeRange !== r) {
+                            setLoading(true);
+                            setTimeRange(r);
+                          }
+                        }}
+                        className={`btn-interactive px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                          timeRange === r
+                            ? 'bg-[rgba(45,244,255,0.15)] text-primary'
+                            : 'text-muted-foreground hover:text-foreground'
+                        }`}
+                      >
+                        {r}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {chartData.length === 0 ? (
+                  <div className="text-center py-16 text-xs text-muted-foreground">
+                    <Server size={28} className="text-[#3f3f46] mx-auto mb-2" />
+                    No speed test data in this range. Click &quot;Run Test Now&quot; to perform an on-demand test.
+                  </div>
+                ) : (
+                  <div className="w-full h-72 sm:h-80">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                        <defs>
+                          <linearGradient id="grad-down" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#2df4ff" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="#2df4ff" stopOpacity={0} />
+                          </linearGradient>
+                          <linearGradient id="grad-up" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#a855f7" stopOpacity={0.3} />
+                            <stop offset="95%" stopColor="#a855f7" stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
+                        <XAxis dataKey="time" tick={{ fill: '#71717a', fontSize: 11 }} axisLine={false} tickLine={false} />
+                        <YAxis tick={{ fill: '#71717a', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => `${v}M`} />
+                        <Tooltip content={<CustomTooltip />} />
+                        <Legend formatter={v => <span className="text-xs text-[#a1a1aa] font-medium mr-3">{v}</span>} />
+                        <Area type="monotone" dataKey="Download" stroke="#2df4ff" strokeWidth={2} fill="url(#grad-down)" dot={false} />
+                        <Area type="monotone" dataKey="Upload" stroke="#a855f7" strokeWidth={2} fill="url(#grad-up)" dot={false} />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </div>
+
+              {/* Results Table */}
+              {results.length > 0 && (
+                <div className="glass-card overflow-hidden">
+                  <div className="p-4 border-b border-[rgba(255,255,255,0.06)]">
+                    <h3 className="text-sm font-bold text-foreground">Speed Test Logs ({results.length})</h3>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse min-w-[650px]">
+                      <thead>
+                        <tr className="border-b border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.01)]">
+                          {['Time (IST)', 'Download', 'Upload', 'Ping', 'Jitter', 'Server'].map(h => (
+                            <th key={h} className="px-4 py-3.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                              {h}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[rgba(255,255,255,0.04)]">
+                        {[...results].reverse().slice(0, 50).map(r => (
+                          <tr key={r.id} className="hover:bg-[rgba(255,255,255,0.02)] transition-colors">
+                            <td className="px-4 py-3.5 text-xs text-[#a1a1aa] font-mono">
+                              {formatIST(r.timestamp, 'MMM d, HH:mm')}
+                            </td>
+                            <td className="px-4 py-3.5 font-bold text-sm font-mono" style={{ color: speedColor(r.download_mbps) }}>
+                              ↓ {r.download_mbps.toFixed(1)} Mbps
+                            </td>
+                            <td className="px-4 py-3.5 font-bold text-sm font-mono" style={{ color: speedColor(r.upload_mbps) }}>
+                              ↑ {r.upload_mbps.toFixed(1)} Mbps
+                            </td>
+                            <td className="px-4 py-3.5 text-xs text-foreground font-mono">{r.ping_ms.toFixed(1)}ms</td>
+                            <td className="px-4 py-3.5 text-xs text-muted-foreground font-mono">{r.jitter_ms.toFixed(1)}ms</td>
+                            <td className="px-4 py-3.5 text-xs text-muted-foreground">{r.server_name}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </>
           )}
-        </>
-      )}
+        </div>
+      </div>
     </div>
   );
 }

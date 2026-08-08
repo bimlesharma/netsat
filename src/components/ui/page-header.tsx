@@ -35,7 +35,7 @@ export function PageHeader({
   }, []);
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 sm:mb-8">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 p-4 sm:p-5 md:rounded-[1.25rem] md:border md:border-[rgba(45,244,255,0.15)] bg-[#09090c]/95 backdrop-blur-3xl shadow-[0_0_50px_rgba(45,244,255,0.05)] shrink-0 relative z-20">
       <div>
         <div className="flex items-center gap-2.5 mb-1">
           {Icon && (

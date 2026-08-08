@@ -391,24 +391,50 @@ export function TopologyGraph({
 
   const handleMouseUp = () => setIsDragging(false);
 
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    if (!containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
+  const zoomRef = useRef(zoom);
+  const panRef = useRef(pan);
 
-    const zoomFactor = e.deltaY < 0 ? 1.15 : 0.87;
-    const newZoom = Math.min(2.5, Math.max(0.35, zoom * zoomFactor));
-    if (newZoom === zoom) return;
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
 
-    // Zoom anchored to the exact mouse cursor location
-    setPan(prevPan => ({
-      x: mouseX - (mouseX - prevPan.x) * (newZoom / zoom),
-      y: mouseY - (mouseY - prevPan.y) * (newZoom / zoom),
-    }));
-    setZoom(newZoom);
-  };
+  useEffect(() => {
+    panRef.current = pan;
+  }, [pan]);
+
+  // Attach non-passive native wheel listener to prevent page scrolling while zooming
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const handleWheelNative = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      const rect = el.getBoundingClientRect();
+      const mouseX = e.clientX - rect.left;
+      const mouseY = e.clientY - rect.top;
+
+      const currentZoom = zoomRef.current;
+      const currentPan = panRef.current;
+
+      const zoomFactor = e.deltaY < 0 ? 1.15 : 0.87;
+      const newZoom = Math.min(2.5, Math.max(0.35, currentZoom * zoomFactor));
+      if (newZoom === currentZoom) return;
+
+      // Zoom anchored to the exact mouse cursor location
+      setPan({
+        x: mouseX - (mouseX - currentPan.x) * (newZoom / currentZoom),
+        y: mouseY - (mouseY - currentPan.y) * (newZoom / currentZoom),
+      });
+      setZoom(newZoom);
+    };
+
+    el.addEventListener('wheel', handleWheelNative, { passive: false });
+    return () => {
+      el.removeEventListener('wheel', handleWheelNative);
+    };
+  }, []);
 
   const handleZoomBy = (factor: number) => {
     if (!containerRef.current) return;
@@ -448,7 +474,6 @@ export function TopologyGraph({
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
-      onWheel={handleWheel}
     >
       {/* Background Grid Pattern */}
       <svg
