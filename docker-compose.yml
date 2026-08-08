@@ -54,6 +54,21 @@ services:
       - NET_RAW
     command: sh -c "apk add --no-cache iputils bind-tools arp-scan curl libstdc++ gcompat tar && (curl -s https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux-x86_64.tgz | tar -xz -C /usr/local/bin speedtest || true) && npm install && npx tsx src/worker/index.ts"
 
+  adguardhome:
+    image: adguard/adguardhome
+    container_name: adguardhome
+    restart: unless-stopped
+    volumes:
+      - ./adguard/workdir:/opt/adguardhome/work
+      - ./adguard/confdir:/opt/adguardhome/conf
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "80:80/tcp"
+      - "3002:3000/tcp"
+      - "443:443/tcp"
+      - "853:853/tcp"
+
 volumes:
   clickhouse-data:
   web_node_modules:

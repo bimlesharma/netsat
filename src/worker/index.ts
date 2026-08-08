@@ -5,7 +5,6 @@ import ping from 'ping';
 import dns from 'dns/promises';
 import { exec } from 'child_process';
 import { promisify } from 'util';
-import DNS from 'dns2';
 import * as http from 'http';
 import { clickhouse } from '../db/client';
 import { initDb } from '../db/init';
@@ -750,65 +749,117 @@ async function loadDeviceCache() {
   }
 }
 
-// Global resolve wrapper since dns2.resolve() might not be exported directly in all versions
-const dnsClient = new DNS();
+// ─── AdGuard Home Integration ────────────────────────────────────────────────
 
-function initDnsServer() {
-  const dnsServer = DNS.createServer({
-    udp: true,
-    handle: async (request, send, rinfoRaw) => {
-      const rinfo = rinfoRaw as import('dgram').RemoteInfo;
-      const response = DNS.Packet.createResponseFromRequest(request);
-      const question = request.questions[0];
-      const domain = question?.name || '';
-      const ip = rinfo.address;
+async function updateAdguardDNS() {
+  const adguardUser = process.env.ADGUARD_USERNAME;
+  const adguardPass = process.env.ADGUARD_PASSWORD;
+  if (!adguardUser || !adguardPass) return;
 
-      if (!domain) {
-        send(response);
-        return;
-      }
-
-      // Forward request to Cloudflare (1.1.1.1)
-      try {
-        const typeName = Object.keys(DNS.Packet.TYPE).find((k) => DNS.Packet.TYPE[k as keyof typeof DNS.Packet.TYPE] === question.type) || 'A';
-        const result = await dnsClient.resolve(domain, typeName, undefined, { clientIp: undefined });
-        if (result && result.answers) {
-          response.answers = result.answers;
+  // Find the host IP (the one on the local LAN, usually starting with 192.168 or 10. or 172.16)
+  const interfaces = os.networkInterfaces();
+  let hostIp = '';
+  for (const name of Object.keys(interfaces)) {
+    for (const iface of interfaces[name] || []) {
+      if (iface.family === 'IPv4' && !iface.internal) {
+        if (iface.address.startsWith('192.168.') || iface.address.startsWith('10.') || iface.address.match(/^172\.(1[6-9]|2[0-9]|3[0-1])\./)) {
+          hostIp = iface.address;
+          break;
         }
-      } catch (e: any) {
-        // failed to forward
       }
+    }
+    if (hostIp) break;
+  }
+  if (!hostIp) return;
 
-      send(response);
+  const domain = 'netsat.local';
+  const target = hostIp;
 
-      // Async Log to DB
+  try {
+    const auth = Buffer.from(`${adguardUser}:${adguardPass}`).toString('base64');
+    const res = await fetch('http://localhost:80/control/rewrite/list', {
+      headers: { 'Authorization': `Basic ${auth}` }
+    });
+    if (!res.ok) return;
+    let existingRewrites: any[] = [];
+    const data = await res.json() as any;
+    if (Array.isArray(data)) { existingRewrites = data; }
+    else if (data && Array.isArray(data.rewrites)) { existingRewrites = data.rewrites; }
+    
+    const existing = existingRewrites.find((r: any) => r.domain === domain);
+    
+    if (existing && existing.answer === target) {
+      return; // Already correct
+    }
+    
+    if (existing) {
+      await fetch('http://localhost:80/control/rewrite/delete', {
+        method: 'POST',
+        headers: { 'Authorization': `Basic ${auth}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(existing)
+      });
+    }
+
+    await fetch('http://localhost:80/control/rewrite/add', {
+      method: 'POST',
+      headers: { 'Authorization': `Basic ${auth}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ domain, answer: target })
+    });
+    console.log(`[adguard] Updated rewrite rule: ${domain} -> ${target}`);
+  } catch (e) {
+    console.error('[adguard] Failed to update DNS rewrite:', e);
+  }
+}
+
+let lastLogTime = new Date(0);
+
+async function syncAdguardLogs() {
+  const adguardUser = process.env.ADGUARD_USERNAME;
+  const adguardPass = process.env.ADGUARD_PASSWORD;
+  if (!adguardUser || !adguardPass) return;
+
+  try {
+    const auth = Buffer.from(`${adguardUser}:${adguardPass}`).toString('base64');
+    const res = await fetch('http://localhost:80/control/querylog', {
+      headers: { 'Authorization': `Basic ${auth}` }
+    });
+    if (!res.ok) return;
+    const data = await res.json() as any;
+    
+    const logs = data.data || [];
+    if (logs.length === 0) return;
+
+    // Logs are newest first
+    const newLogs = logs.filter((log: any) => new Date(log.time).getTime() > lastLogTime.getTime());
+    if (newLogs.length === 0) return;
+
+    // Update lastLogTime with the newest entry we process
+    lastLogTime = new Date(newLogs[0].time);
+
+    // Prepare insert query
+    const rows = newLogs.map((log: any) => {
+      // Convert '2026-08-08T14:00:00.000Z' to ClickHouse DateTime '2026-08-08 14:00:00'
+      const timestamp = new Date(log.time).toISOString().replace('T', ' ').substring(0, 19);
+      const ip = log.client || '';
+      const domain = log.question?.name || '';
+      const typeStr = log.question?.type || 'UNKNOWN';
+      const action = log.reason || 'allowed';
       const mac = deviceIpToMac.get(ip) || '';
-      const typeStr = Object.keys(DNS.Packet.TYPE).find((k) => DNS.Packet.TYPE[k as keyof typeof DNS.Packet.TYPE] === question.type) || 'UNKNOWN';
+      return `('${timestamp}', '${esc(mac)}', '${esc(ip)}', '${esc(domain)}', '${esc(typeStr)}', '${esc(action)}')`;
+    });
 
-      clickhouse.command({
-        query: `INSERT INTO dns_logs (timestamp, device_mac, device_ip, domain, type, action)
-                VALUES (now(), '${esc(mac)}', '${esc(ip)}', '${esc(domain)}', '${esc(typeStr)}', 'allowed')`
-      }).catch(e => { /* ignore insert errors */ });
+    if (rows.length > 0) {
+      for (let i = 0; i < rows.length; i += 100) {
+        const chunk = rows.slice(i, i + 100);
+        await clickhouse.command({
+          query: `INSERT INTO dns_logs (timestamp, device_mac, device_ip, domain, type, action) VALUES ${chunk.join(', ')}`
+        });
+      }
+      console.log(`[adguard-logs] Synced ${rows.length} new DNS logs to ClickHouse.`);
     }
-  });
-
-  dnsServer.on('listening', () => {
-    console.log('[dns] Interceptor listening on UDP port 53');
-  });
-
-  dnsServer.on('error', (err) => {
-    console.error('[dns] Server error:', err);
-  });
-
-  dnsServer.listen({ udp: { port: 53, address: '0.0.0.0' } }).catch((e: any) => {
-    if (e.code === 'EACCES') {
-      console.log('[dns] Failed to bind to port 53 (Permission Denied). Worker needs root or NET_BIND_SERVICE.');
-    } else if (e.code === 'EADDRINUSE') {
-      console.log('[dns] Failed to bind to port 53 (Address in Use). Disable systemd-resolved on host if using network_mode: host.');
-    } else {
-      console.error('[dns] Failed to start:', e);
-    }
-  });
+  } catch (e) {
+    console.error('[adguard-logs] Failed to sync logs:', e);
+  }
 }
 
 // ─── Local API Server for On-Demand Scanning ────────────────────────────────
@@ -855,8 +906,13 @@ async function startWorker() {
   await getRouters();
   await loadDeviceCache();
 
-  // Start DNS Interceptor
-  initDnsServer();
+  // Update AdGuard Home DNS on boot and sync logs
+  updateAdguardDNS();
+  syncAdguardLogs();
+  cron.schedule('*/1 * * * *', () => { 
+    updateAdguardDNS(); 
+    syncAdguardLogs();
+  });
   initLocalApiServer();
 
   // Run immediately on start
