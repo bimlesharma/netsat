@@ -374,8 +374,37 @@ export function TopologyGraph({
 
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
-    const delta = e.deltaY > 0 ? -0.1 : 0.1;
-    setZoom(prev => Math.min(2.0, Math.max(0.4, prev + delta)));
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+
+    const zoomFactor = e.deltaY < 0 ? 1.15 : 0.87;
+    const newZoom = Math.min(2.5, Math.max(0.35, zoom * zoomFactor));
+    if (newZoom === zoom) return;
+
+    // Zoom anchored to the exact mouse cursor location
+    setPan(prevPan => ({
+      x: mouseX - (mouseX - prevPan.x) * (newZoom / zoom),
+      y: mouseY - (mouseY - prevPan.y) * (newZoom / zoom),
+    }));
+    setZoom(newZoom);
+  };
+
+  const handleZoomBy = (factor: number) => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
+
+    const newZoom = Math.min(2.5, Math.max(0.35, zoom * factor));
+    if (newZoom === zoom) return;
+
+    setPan(prevPan => ({
+      x: centerX - (centerX - prevPan.x) * (newZoom / zoom),
+      y: centerY - (centerY - prevPan.y) * (newZoom / zoom),
+    }));
+    setZoom(newZoom);
   };
 
   const handleResetView = () => {
@@ -432,38 +461,16 @@ export function TopologyGraph({
         }}
       >
         <button
-          onClick={() => setZoom(z => Math.min(2.0, z + 0.15))}
+          onClick={() => handleZoomBy(1.2)}
           title="Zoom In"
-          style={{
-            padding: '7px',
-            background: 'transparent',
-            border: 'none',
-            color: '#a1a1aa',
-            borderRadius: '6px',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-          }}
-          onMouseEnter={e => (e.currentTarget.style.color = '#2df4ff')}
-          onMouseLeave={e => (e.currentTarget.style.color = '#a1a1aa')}
+          className="p-2 text-[#a1a1aa] hover:text-[#2df4ff] bg-transparent border-none rounded-lg cursor-pointer flex items-center transition-colors"
         >
           <ZoomIn size={16} />
         </button>
         <button
-          onClick={() => setZoom(z => Math.max(0.4, z - 0.15))}
+          onClick={() => handleZoomBy(0.8)}
           title="Zoom Out"
-          style={{
-            padding: '7px',
-            background: 'transparent',
-            border: 'none',
-            color: '#a1a1aa',
-            borderRadius: '6px',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-          }}
-          onMouseEnter={e => (e.currentTarget.style.color = '#2df4ff')}
-          onMouseLeave={e => (e.currentTarget.style.color = '#a1a1aa')}
+          className="p-2 text-[#a1a1aa] hover:text-[#2df4ff] bg-transparent border-none rounded-lg cursor-pointer flex items-center transition-colors"
         >
           <ZoomOut size={16} />
         </button>

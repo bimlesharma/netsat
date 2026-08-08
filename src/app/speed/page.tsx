@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   AreaChart,
   Area,
@@ -11,7 +11,18 @@ import {
   ResponsiveContainer,
   Legend,
 } from 'recharts';
-import { Gauge, ArrowDown, ArrowUp, Activity, Server, Zap, CheckCircle2 } from 'lucide-react';
+import {
+  Gauge,
+  ArrowDown,
+  ArrowUp,
+  Activity,
+  Server,
+  Zap,
+  CheckCircle2,
+  Radio,
+  Wifi,
+  Globe,
+} from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
@@ -29,6 +40,18 @@ type SpeedResult = {
 };
 
 type TimeRange = '24h' | '7d' | '30d';
+
+type LiveSpeedState = {
+  phase: 'idle' | 'init' | 'ping' | 'download' | 'upload' | 'saving' | 'complete';
+  isp: string;
+  serverName: string;
+  serverLocation: string;
+  liveDownloadMbps: number;
+  liveUploadMbps: number;
+  livePingMs: number;
+  liveJitterMs: number;
+  progress: number;
+};
 
 function speedColor(mbps: number) {
   if (mbps >= 50) return '#10b981';
@@ -73,6 +96,19 @@ export default function SpeedPage() {
   const [running, setRunning] = useState(false);
   const [runMsg, setRunMsg] = useState<{ success: boolean; text: string } | null>(null);
 
+  // Live streaming telemetry state
+  const [live, setLive] = useState<LiveSpeedState>({
+    phase: 'idle',
+    isp: '',
+    serverName: '',
+    serverLocation: '',
+    liveDownloadMbps: 0,
+    liveUploadMbps: 0,
+    livePingMs: 0,
+    liveJitterMs: 0,
+    progress: 0,
+  });
+
   const fetchResults = useCallback(async () => {
     const hours = timeRange === '24h' ? 24 : timeRange === '7d' ? 168 : 720;
     try {
@@ -91,26 +127,133 @@ export default function SpeedPage() {
     fetchResults();
   }, [fetchResults]);
 
+  // Real-time SSE Stream Consumer
   async function triggerSpeedTest() {
     setRunning(true);
     setRunMsg(null);
+    setLive({
+      phase: 'init',
+      isp: 'Detecting ISP...',
+      serverName: 'Selecting server...',
+      serverLocation: '',
+      liveDownloadMbps: 0,
+      liveUploadMbps: 0,
+      livePingMs: 0,
+      liveJitterMs: 0,
+      progress: 0.05,
+    });
+
     try {
       const res = await fetch('/api/speed', { method: 'POST' });
-      const data = await res.json();
-      if (res.ok) {
-        setRunMsg({
-          success: true,
-          text: `Test complete: ↓${data.download_mbps} Mbps · ↑${data.upload_mbps} Mbps · ${data.ping_ms.toFixed(0)}ms`,
-        });
-        await fetchResults();
-      } else {
-        setRunMsg({ success: false, text: data.error || 'Test failed' });
+      if (!res.ok || !res.body) {
+        throw new Error('Failed to start speed test');
       }
-    } catch {
-      setRunMsg({ success: false, text: 'Request failed to execute' });
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n\n');
+        buffer = lines.pop() ?? '';
+
+        for (const block of lines) {
+          const line = block.replace(/^data:\s*/, '').trim();
+          if (!line) continue;
+
+          try {
+            const ev = JSON.parse(line);
+
+            if (ev.type === 'testStart') {
+              setLive(prev => ({
+                ...prev,
+                phase: 'ping',
+                isp: ev.isp || 'UV Fiber',
+                serverName: ev.server?.name || 'Nearest Ookla Host',
+                serverLocation: ev.server?.location || 'New Delhi',
+                progress: 0.15,
+              }));
+            } else if (ev.type === 'ping') {
+              const p = ev.ping;
+              setLive(prev => ({
+                ...prev,
+                phase: 'ping',
+                livePingMs: p?.latency ?? prev.livePingMs,
+                liveJitterMs: p?.jitter ?? prev.liveJitterMs,
+                progress: 0.2 + (p?.progress ?? 0) * 0.1,
+              }));
+            } else if (ev.type === 'download') {
+              const d = ev.download;
+              const mbps = (d?.bandwidth ?? 0) / 125000;
+              setLive(prev => ({
+                ...prev,
+                phase: 'download',
+                liveDownloadMbps: mbps,
+                progress: 0.3 + (d?.progress ?? 0) * 0.35,
+              }));
+            } else if (ev.type === 'upload') {
+              const u = ev.upload;
+              const mbps = (u?.bandwidth ?? 0) / 125000;
+              setLive(prev => ({
+                ...prev,
+                phase: 'upload',
+                liveUploadMbps: mbps,
+                progress: 0.65 + (u?.progress ?? 0) * 0.3,
+              }));
+            } else if (ev.type === 'result') {
+              const finalDown = (ev.download?.bandwidth ?? 0) / 125000;
+              const finalUp = (ev.upload?.bandwidth ?? 0) / 125000;
+              const finalPing = ev.ping?.latency ?? 0;
+              const finalJitter = ev.ping?.jitter ?? 0;
+              const server = ev.server?.name ?? 'Zeonet';
+
+              setLive(prev => ({
+                ...prev,
+                phase: 'complete',
+                liveDownloadMbps: finalDown,
+                liveUploadMbps: finalUp,
+                livePingMs: finalPing,
+                liveJitterMs: finalJitter,
+                progress: 1.0,
+              }));
+
+              setRunMsg({
+                success: true,
+                text: `✓ Test complete: ↓${finalDown.toFixed(1)} Mbps · ↑${finalUp.toFixed(1)} Mbps · ${finalPing.toFixed(0)}ms (${server})`,
+              });
+
+              // Optimistically append new result
+              const newRecord: SpeedResult = {
+                id: crypto.randomUUID(),
+                timestamp: new Date().toISOString(),
+                download_mbps: finalDown,
+                upload_mbps: finalUp,
+                ping_ms: finalPing,
+                jitter_ms: finalJitter,
+                server_name: server,
+              };
+              setResults(prev => [...prev, newRecord]);
+            }
+          } catch {
+            // non-json line
+          }
+        }
+      }
+
+      // Sync with ClickHouse
+      await fetchResults();
+    } catch (err) {
+      setRunMsg({ success: false, text: String(err) });
     } finally {
       setRunning(false);
-      setTimeout(() => setRunMsg(null), 10_000);
+      setTimeout(() => {
+        setLive(prev => ({ ...prev, phase: 'idle' }));
+        setRunMsg(null);
+      }, 15_000);
     }
   }
 
@@ -129,7 +272,7 @@ export default function SpeedPage() {
     <div>
       <PageHeader
         title="Speed Tests"
-        subtitle="Ookla Speedtest ISP telemetry & throughput history"
+        subtitle="Ookla Speedtest ISP throughput & real-time telemetry"
         icon={Gauge}
         onRefresh={fetchResults}
       >
@@ -139,11 +282,117 @@ export default function SpeedPage() {
           className="btn-interactive flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-[rgba(45,244,255,0.12)] hover:bg-[rgba(45,244,255,0.2)] border border-[rgba(45,244,255,0.3)] text-[#2df4ff] shadow-[0_0_15px_rgba(45,244,255,0.15)] cursor-pointer disabled:opacity-50"
         >
           <Gauge size={14} className={running ? 'animate-spin' : ''} />
-          <span>{running ? 'Running Speed Test…' : 'Run Test Now'}</span>
+          <span>{running ? 'Running Live Test…' : 'Run Test Now'}</span>
         </button>
       </PageHeader>
 
-      {/* Success / Error Notification Banner */}
+      {/* LIVE SPEEDOMETER GAUGE CARD (Active during Run Now) */}
+      {running && (
+        <div className="gradient-border-box p-5 sm:p-7 mb-6 animate-in fade-in zoom-in-95 duration-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-[rgba(255,255,255,0.08)]">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-xl bg-[rgba(45,244,255,0.15)] border border-[rgba(45,244,255,0.3)] text-[#2df4ff] shadow-[0_0_20px_rgba(45,244,255,0.3)]">
+                <Radio size={20} className="animate-pulse" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-extrabold text-[#fafafa]">
+                    Live Speedtest in Progress
+                  </h3>
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#10b981] pulse-green" />
+                </div>
+                <p className="text-xs text-[#a1a1aa] mt-0.5">
+                  ISP: <span className="text-[#2df4ff] font-semibold">{live.isp || 'UV Fiber'}</span> · Server: <span className="text-[#fafafa] font-semibold">{live.serverName}</span> {live.serverLocation && `(${live.serverLocation})`}
+                </p>
+              </div>
+            </div>
+            <Badge variant={live.phase === 'download' ? 'cyan' : live.phase === 'upload' ? 'purple' : 'online'} dot>
+              {live.phase === 'init'
+                ? 'Connecting...'
+                : live.phase === 'ping'
+                ? 'Testing Latency'
+                : live.phase === 'download'
+                ? 'Measuring Download'
+                : live.phase === 'upload'
+                ? 'Measuring Upload'
+                : 'Finalizing'}
+            </Badge>
+          </div>
+
+          {/* Live Speed Numbers Display */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+            {/* Live Download */}
+            <div
+              className={`p-4 rounded-xl transition-all duration-200 ${
+                live.phase === 'download'
+                  ? 'bg-[rgba(45,244,255,0.1)] border border-[rgba(45,244,255,0.4)] shadow-[0_0_25px_rgba(45,244,255,0.15)]'
+                  : 'bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10.5px] font-bold text-[#71717a] uppercase tracking-wider">Download</span>
+                <ArrowDown size={15} className={live.phase === 'download' ? 'text-[#2df4ff] animate-bounce' : 'text-[#71717a]'} />
+              </div>
+              <p className="text-3xl sm:text-4xl font-black tracking-tight text-[#2df4ff]">
+                {live.liveDownloadMbps > 0 ? live.liveDownloadMbps.toFixed(1) : '—'}
+              </p>
+              <p className="text-[11px] text-[#71717a] mt-1 font-mono">Mbps</p>
+            </div>
+
+            {/* Live Upload */}
+            <div
+              className={`p-4 rounded-xl transition-all duration-200 ${
+                live.phase === 'upload'
+                  ? 'bg-[rgba(168,85,247,0.1)] border border-[rgba(168,85,247,0.4)] shadow-[0_0_25px_rgba(168,85,247,0.15)]'
+                  : 'bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]'
+              }`}
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10.5px] font-bold text-[#71717a] uppercase tracking-wider">Upload</span>
+                <ArrowUp size={15} className={live.phase === 'upload' ? 'text-[#c084fc] animate-bounce' : 'text-[#71717a]'} />
+              </div>
+              <p className="text-3xl sm:text-4xl font-black tracking-tight text-[#c084fc]">
+                {live.liveUploadMbps > 0 ? live.liveUploadMbps.toFixed(1) : '—'}
+              </p>
+              <p className="text-[11px] text-[#71717a] mt-1 font-mono">Mbps</p>
+            </div>
+
+            {/* Live Ping */}
+            <div className="p-4 rounded-xl bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10.5px] font-bold text-[#71717a] uppercase tracking-wider">Ping</span>
+                <Activity size={15} className="text-[#10b981]" />
+              </div>
+              <p className="text-3xl sm:text-4xl font-black tracking-tight text-[#10b981]">
+                {live.livePingMs > 0 ? live.livePingMs.toFixed(1) : '—'}
+              </p>
+              <p className="text-[11px] text-[#71717a] mt-1 font-mono">ms</p>
+            </div>
+
+            {/* Live Jitter */}
+            <div className="p-4 rounded-xl bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10.5px] font-bold text-[#71717a] uppercase tracking-wider">Jitter</span>
+                <Zap size={15} className="text-[#f59e0b]" />
+              </div>
+              <p className="text-3xl sm:text-4xl font-black tracking-tight text-[#f59e0b]">
+                {live.liveJitterMs > 0 ? live.liveJitterMs.toFixed(1) : '—'}
+              </p>
+              <p className="text-[11px] text-[#71717a] mt-1 font-mono">ms</p>
+            </div>
+          </div>
+
+          {/* Progress Bar */}
+          <div className="w-full bg-[rgba(255,255,255,0.06)] rounded-full h-2 overflow-hidden">
+            <div
+              className="bg-gradient-to-r from-[#2df4ff] via-[#8b5cf6] to-[#10b981] h-full transition-all duration-300 ease-out"
+              style={{ width: `${Math.min(100, Math.max(5, live.progress * 100))}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Success Notification Banner */}
       {runMsg && (
         <div
           className={`p-3.5 rounded-xl border mb-6 flex items-center gap-3 text-xs font-semibold ${
@@ -168,8 +417,8 @@ export default function SpeedPage() {
         </div>
       ) : (
         <>
-          {/* Latest Result Hero Banner */}
-          {latest && (
+          {/* Latest Result Hero Banner (When not actively running) */}
+          {latest && !running && (
             <div className="gradient-border-box p-5 sm:p-6 mb-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
                 <p className="text-[11px] font-bold text-[#71717a] uppercase tracking-wider">

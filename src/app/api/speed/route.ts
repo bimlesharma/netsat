@@ -1,12 +1,9 @@
 import { NextResponse } from 'next/server';
-import { exec } from 'child_process';
-import { promisify } from 'util';
+import { spawn } from 'child_process';
 import { clickhouse } from '@/db/client';
 import { ensureDbInit } from '@/db/init';
 
 export const dynamic = 'force-dynamic';
-
-const execAsync = promisify(exec);
 
 function esc(s: string) {
   return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
@@ -35,57 +32,110 @@ export async function GET(request: Request) {
   }
 }
 
-/** POST /api/speed — trigger a speed test immediately */
+/**
+ * POST /api/speed — Streams live Ookla Speedtest telemetry over Server-Sent Events (SSE)
+ * and records the final result into ClickHouse.
+ */
 export async function POST() {
-  try {
-    // Check binary exists
-    await execAsync('which speedtest', { timeout: 3000 }).catch(() => {
-      throw new Error('speedtest binary not installed');
-    });
+  await ensureDbInit();
 
-    const { stdout } = await execAsync(
-      'speedtest --accept-license --accept-gdpr --format=json',
-      { timeout: 120_000 }
-    );
+  const encoder = new TextEncoder();
+  let finalResult: any = null;
 
-    let result: any = null;
-    for (const line of stdout.trim().split('\n')) {
-      try {
-        const parsed = JSON.parse(line.trim());
-        if (parsed.type === 'result' || parsed.download) {
-          result = parsed;
-          break;
+  const child = spawn('speedtest', [
+    '--accept-license',
+    '--accept-gdpr',
+    '-f',
+    'jsonl',
+    '--progress=yes',
+    '--progress-update-interval=250',
+  ]);
+
+  const stream = new ReadableStream({
+    start(controller) {
+      let buffer = '';
+
+      child.stdout.on('data', (chunk: Buffer) => {
+        buffer += chunk.toString();
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) continue;
+
+          try {
+            const parsed = JSON.parse(trimmed);
+            // Capture final result object for ClickHouse insert
+            if (parsed.type === 'result' || (parsed.download && parsed.upload)) {
+              finalResult = parsed;
+            }
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(parsed)}\n\n`));
+          } catch {
+            // non-json line (e.g. license notice) — forward as log
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'log', message: trimmed })}\n\n`));
+          }
         }
-      } catch {
-        // ignore non-json line
-      }
-    }
-    if (!result) {
-      result = JSON.parse(stdout.trim());
-    }
+      });
 
-    const download = (result.download?.bandwidth ?? 0) / 125000;
-    const upload = (result.upload?.bandwidth ?? 0) / 125000;
-    const pingMs = result.ping?.latency ?? 0;
-    const jitterMs = result.ping?.jitter ?? 0;
-    const serverName = esc(result.server?.name ?? 'Unknown');
+      child.stderr.on('data', (chunk: Buffer) => {
+        const msg = chunk.toString().trim();
+        if (msg) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'log', message: msg })}\n\n`));
+        }
+      });
 
-    await ensureDbInit();
-    await clickhouse.command({
-      query: `INSERT INTO speed_tests (timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, server_name)
-              VALUES (now(), ${download}, ${upload}, ${pingMs}, ${jitterMs}, '${serverName}')`,
-    });
+      child.on('close', async (code) => {
+        // If remaining buffer has JSON
+        if (buffer.trim()) {
+          try {
+            const parsed = JSON.parse(buffer.trim());
+            if (parsed.type === 'result') finalResult = parsed;
+            controller.enqueue(encoder.encode(`data: ${JSON.stringify(parsed)}\n\n`));
+          } catch {
+            // ignore
+          }
+        }
 
-    return NextResponse.json({
-      download_mbps: parseFloat(download.toFixed(2)),
-      upload_mbps: parseFloat(upload.toFixed(2)),
-      ping_ms: pingMs,
-      jitter_ms: jitterMs,
-      server_name: result.server?.name ?? 'Unknown',
-    });
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    console.error('Manual speed test failed:', msg);
-    return NextResponse.json({ error: msg }, { status: 500 });
-  }
+        // Persist final result to ClickHouse
+        if (finalResult && finalResult.download && finalResult.upload) {
+          try {
+            const download = (finalResult.download?.bandwidth ?? 0) / 125000;
+            const upload = (finalResult.upload?.bandwidth ?? 0) / 125000;
+            const pingMs = finalResult.ping?.latency ?? 0;
+            const jitterMs = finalResult.ping?.jitter ?? 0;
+            const serverName = esc(finalResult.server?.name ?? 'Unknown');
+
+            await clickhouse.command({
+              query: `INSERT INTO speed_tests (timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, server_name)
+                      VALUES (now(), ${download}, ${upload}, ${pingMs}, ${jitterMs}, '${serverName}')`,
+            });
+            console.log(`[speed] Persisted speed test: ↓${download.toFixed(1)} Mbps  ↑${upload.toFixed(1)} Mbps`);
+          } catch (err) {
+            console.error('[speed] Failed to save to ClickHouse:', err);
+          }
+        }
+
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'done', code })}\n\n`));
+        controller.close();
+      });
+
+      child.on('error', (err) => {
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type: 'error', error: err.message })}\n\n`));
+        controller.close();
+      });
+    },
+    cancel() {
+      child.kill();
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    },
+  });
 }
