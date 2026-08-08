@@ -1,0 +1,81 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { LucideIcon, Clock, RefreshCw } from 'lucide-react';
+import { formatIST } from '@/lib/time';
+
+type PageHeaderProps = {
+  title: string;
+  subtitle: string;
+  icon?: LucideIcon;
+  lastUpdated?: Date | null;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
+  children?: React.ReactNode;
+  badge?: React.ReactNode;
+};
+
+export function PageHeader({
+  title,
+  subtitle,
+  icon: Icon,
+  lastUpdated,
+  onRefresh,
+  isRefreshing = false,
+  children,
+  badge,
+}: PageHeaderProps) {
+  const [currentTime, setCurrentTime] = useState<string>('');
+
+  useEffect(() => {
+    const update = () => setCurrentTime(formatIST(new Date(), 'HH:mm:ss'));
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 sm:mb-8">
+      <div>
+        <div className="flex items-center gap-2.5 mb-1">
+          {Icon && (
+            <div className="p-1.5 rounded-lg bg-[rgba(45,244,255,0.08)] border border-[rgba(45,244,255,0.18)] text-[#2df4ff]">
+              <Icon size={20} />
+            </div>
+          )}
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#fafafa]">
+            {title}
+          </h1>
+          {badge}
+        </div>
+        <div className="flex items-center gap-3 text-xs sm:text-sm text-[#71717a]">
+          <span>{subtitle}</span>
+          {currentTime && (
+            <>
+              <span className="text-[#3f3f46]">·</span>
+              <span className="flex items-center gap-1 text-[#a1a1aa] font-mono text-xs">
+                <Clock size={12} className="text-[#2df4ff]" />
+                {currentTime} IST
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2.5 flex-wrap">
+        {children}
+        {onRefresh && (
+          <button
+            onClick={onRefresh}
+            disabled={isRefreshing}
+            className="btn-interactive flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.08)] border border-[rgba(255,255,255,0.08)] hover:border-[rgba(45,244,255,0.25)] text-[#a1a1aa] hover:text-[#fafafa] transition-all cursor-pointer disabled:opacity-50"
+            title="Refresh telemetry"
+          >
+            <RefreshCw size={13} className={isRefreshing ? 'animate-spin text-[#2df4ff]' : ''} />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

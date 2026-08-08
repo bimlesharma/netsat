@@ -1,80 +1,83 @@
 'use client';
 
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Activity, Cpu, Gauge, FileText, Wifi } from 'lucide-react';
-import { clsx } from 'clsx';
+import {
+  Activity,
+  Network,
+  Cpu,
+  Gauge,
+  FileText,
+  Wifi,
+  Menu,
+  X,
+  ShieldCheck,
+} from 'lucide-react';
 
 const NAV = [
-  { href: '/',        label: 'Overview',  icon: Activity },
-  { href: '/devices', label: 'Devices',   icon: Cpu      },
-  { href: '/speed',   label: 'Speed',     icon: Gauge    },
-  { href: '/logs',    label: 'Logs',      icon: FileText },
+  { href: '/',         label: 'Overview',  icon: Activity },
+  { href: '/topology', label: 'Topology',  icon: Network  },
+  { href: '/devices',  label: 'Devices',   icon: Cpu      },
+  { href: '/speed',    label: 'Speed',     icon: Gauge    },
+  { href: '/logs',     label: 'Logs',      icon: FileText },
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
-  return (
-    <aside
-      style={{
-        width: '220px',
-        minWidth: '220px',
-        background: '#0d0d10',
-        borderRight: '1px solid rgba(255,255,255,0.06)',
-        display: 'flex',
-        flexDirection: 'column',
-        position: 'sticky',
-        top: 0,
-        height: '100vh',
-        zIndex: 40,
-      }}
-    >
-      {/* Brand */}
-      <div style={{ padding: '28px 20px 24px', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <div style={{ position: 'relative' }}>
-            <Wifi
-              size={22}
-              style={{ color: '#2df4ff', filter: 'drop-shadow(0 0 8px rgba(45,244,255,0.6))' }}
-            />
-            {/* Live pulse dot */}
-            <span
-              className="pulse-green"
-              style={{
-                position: 'absolute',
-                top: '-2px',
-                right: '-2px',
-                width: '7px',
-                height: '7px',
-                borderRadius: '50%',
-                background: '#22c55e',
-                display: 'block',
-              }}
-            />
+  // Close mobile drawer on route change
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  // Lock body scroll when mobile drawer is open
+  useEffect(() => {
+    if (mobileOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [mobileOpen]);
+
+  const navContent = (
+    <div className="flex flex-col h-full">
+      {/* Brand Header */}
+      <div className="p-6 pb-5 border-b border-[rgba(255,255,255,0.06)] flex items-center justify-between">
+        <Link href="/" className="flex items-center gap-3 no-underline group">
+          <div className="relative">
+            <div className="p-2 rounded-xl bg-[rgba(45,244,255,0.1)] border border-[rgba(45,244,255,0.25)] text-[#2df4ff] shadow-[0_0_15px_rgba(45,244,255,0.3)] transition-transform duration-200 group-hover:scale-105">
+              <Wifi size={20} />
+            </div>
+            <span className="pulse-green absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#10b981] block" />
           </div>
-          <span
-            style={{
-              fontSize: '18px',
-              fontWeight: 700,
-              letterSpacing: '-0.04em',
-              background: 'linear-gradient(135deg, #2df4ff 0%, #7c3aed 100%)',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent',
-              backgroundClip: 'text',
-            }}
-          >
-            netsat
-          </span>
-        </div>
-        <p style={{ color: '#52525b', fontSize: '11px', marginTop: '4px', fontWeight: 500 }}>
-          Network Monitor
-        </p>
+          <div>
+            <span className="text-xl font-black tracking-tight gradient-text-cyan block">
+              netsat
+            </span>
+            <span className="text-[10.5px] text-[#71717a] font-medium tracking-wider uppercase block">
+              Network Monitor
+            </span>
+          </div>
+        </Link>
+
+        {/* Close Button on Mobile */}
+        <button
+          onClick={() => setMobileOpen(false)}
+          className="md:hidden p-2 rounded-lg text-[#71717a] hover:text-[#fafafa] hover:bg-[rgba(255,255,255,0.05)] transition-colors"
+          aria-label="Close Navigation"
+        >
+          <X size={18} />
+        </button>
       </div>
 
-      {/* Navigation */}
-      <nav style={{ padding: '12px 10px', flex: 1 }}>
-        <p style={{ color: '#3f3f46', fontSize: '10px', fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', padding: '0 10px', marginBottom: '6px' }}>
+      {/* Navigation Links */}
+      <nav className="p-3 flex-1 space-y-1">
+        <p className="text-[10px] font-bold text-[#52525b] uppercase tracking-wider px-3 mb-2">
           Dashboard
         </p>
         {NAV.map(({ href, label, icon: Icon }) => {
@@ -83,50 +86,79 @@ export function Sidebar() {
             <Link
               key={href}
               href={href}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '10px',
-                padding: '9px 12px',
-                borderRadius: '8px',
-                marginBottom: '2px',
-                textDecoration: 'none',
-                fontSize: '13.5px',
-                fontWeight: isActive ? 600 : 400,
-                color: isActive ? '#fafafa' : '#71717a',
-                background: isActive ? 'rgba(45,244,255,0.08)' : 'transparent',
-                border: isActive ? '1px solid rgba(45,244,255,0.15)' : '1px solid transparent',
-                transition: 'all 0.15s ease',
-              }}
-              onMouseEnter={e => {
-                if (!isActive) {
-                  (e.currentTarget as HTMLElement).style.color = '#a1a1aa';
-                  (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.04)';
-                }
-              }}
-              onMouseLeave={e => {
-                if (!isActive) {
-                  (e.currentTarget as HTMLElement).style.color = '#71717a';
-                  (e.currentTarget as HTMLElement).style.background = 'transparent';
-                }
-              }}
+              className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 no-underline ${
+                isActive
+                  ? 'bg-[rgba(45,244,255,0.12)] text-[#fafafa] border border-[rgba(45,244,255,0.25)] shadow-[0_0_15px_rgba(45,244,255,0.1)]'
+                  : 'text-[#82828e] hover:text-[#f4f4f5] hover:bg-[rgba(255,255,255,0.04)] border border-transparent'
+              }`}
             >
               <Icon
-                size={15}
-                style={{ color: isActive ? '#2df4ff' : '#52525b', flexShrink: 0 }}
+                size={17}
+                className={isActive ? 'text-[#2df4ff]' : 'text-[#71717a]'}
               />
-              {label}
+              <span className="flex-1">{label}</span>
+              {isActive && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#2df4ff] shadow-[0_0_8px_#2df4ff]" />
+              )}
             </Link>
           );
         })}
       </nav>
 
-      {/* Footer */}
-      <div style={{ padding: '16px 20px', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
-        <p style={{ color: '#3f3f46', fontSize: '11px' }}>
-          Polling every <span style={{ color: '#52525b' }}>30s</span>
+      {/* Footer System Status */}
+      <div className="p-4 mx-3 mb-4 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
+        <div className="flex items-center gap-2 mb-1.5">
+          <ShieldCheck size={14} className="text-[#10b981]" />
+          <span className="text-xs font-semibold text-[#fafafa]">LAN Agent Active</span>
+        </div>
+        <p className="text-[11px] text-[#71717a] leading-tight">
+          Polling 4 routers · 30s cycle
         </p>
       </div>
-    </aside>
+    </div>
+  );
+
+  return (
+    <>
+      {/* Mobile Top App Bar */}
+      <div className="md:hidden sticky top-0 z-40 flex items-center justify-between px-4 py-3 bg-[#0b0b0e]/90 backdrop-blur-xl border-b border-[rgba(255,255,255,0.06)]">
+        <Link href="/" className="flex items-center gap-2.5 no-underline">
+          <div className="p-1.5 rounded-lg bg-[rgba(45,244,255,0.1)] border border-[rgba(45,244,255,0.2)] text-[#2df4ff]">
+            <Wifi size={18} />
+          </div>
+          <span className="text-lg font-black gradient-text-cyan">netsat</span>
+        </Link>
+
+        <button
+          onClick={() => setMobileOpen(true)}
+          className="p-2 rounded-xl bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] text-[#fafafa] hover:bg-[rgba(255,255,255,0.08)] transition-all"
+          aria-label="Open Navigation Menu"
+        >
+          <Menu size={18} />
+        </button>
+      </div>
+
+      {/* Mobile Drawer Overlay */}
+      {mobileOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm transition-opacity"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      {/* Mobile Slide-in Drawer */}
+      <div
+        className={`md:hidden fixed top-0 bottom-0 left-0 z-50 w-72 bg-[#0b0b0e] border-r border-[rgba(255,255,255,0.08)] shadow-2xl transition-transform duration-300 ease-out ${
+          mobileOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        {navContent}
+      </div>
+
+      {/* Desktop Sticky Sidebar */}
+      <aside className="hidden md:flex flex-col w-60 min-w-60 h-screen sticky top-0 z-30 bg-[#0b0b0e] border-r border-[rgba(255,255,255,0.06)] shrink-0">
+        {navContent}
+      </aside>
+    </>
   );
 }

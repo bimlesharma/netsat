@@ -1,11 +1,21 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
 } from 'recharts';
-import { Wifi, WifiOff, Clock, TrendingUp, Server, Zap, RefreshCw } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { Wifi, WifiOff, Clock, TrendingUp, Server, Zap, Globe } from 'lucide-react';
+import { PageHeader } from '@/components/ui/page-header';
+import { StatCard } from '@/components/ui/stat-card';
+import { Badge } from '@/components/ui/badge';
+import { StatCardSkeleton, ChartSkeleton } from '@/components/ui/skeleton';
 import { formatIST, formatDistanceIST, parseUtcDate } from '@/lib/time';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
@@ -32,135 +42,151 @@ type ChartPoint = {
   [routerId: string]: string | number | null;
 };
 
-// ─── Helpers ───────────────────────────────────────────────────────────────
+type TimeRange = '1h' | '6h' | '24h';
 
-const ROUTER_COLORS = ['#2df4ff', '#7c3aed', '#22c55e', '#f59e0b'];
+const ROUTER_COLORS = ['#2df4ff', '#a855f7', '#10b981', '#f59e0b'];
 
 function latencyColor(ms: number) {
-  if (ms < 10) return '#22c55e';
+  if (ms < 10) return '#10b981';
   if (ms < 50) return '#f59e0b';
-  return '#ef4444';
+  return '#f43f5e';
 }
 
-// ─── Sub-components ────────────────────────────────────────────────────────
+// ─── Router Card Component ─────────────────────────────────────────────────
 
 function RouterCard({ router, color }: { router: Router; color: string }) {
   const online = router.is_online === 1;
   const uptime = router.uptime_24h != null ? router.uptime_24h : null;
 
   return (
-    <div
-      className="glass-card"
-      style={{
-        padding: '20px',
-        position: 'relative',
-        overflow: 'hidden',
-        transition: 'transform 0.2s ease, box-shadow 0.2s ease',
-      }}
-      onMouseEnter={e => {
-        (e.currentTarget as HTMLElement).style.transform = 'translateY(-2px)';
-        (e.currentTarget as HTMLElement).style.boxShadow = `0 8px 30px rgba(0,0,0,0.4)`;
-      }}
-      onMouseLeave={e => {
-        (e.currentTarget as HTMLElement).style.transform = 'translateY(0)';
-        (e.currentTarget as HTMLElement).style.boxShadow = 'none';
-      }}
-    >
-      {/* Colored top accent bar */}
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '2px', background: color, opacity: 0.8 }} />
+    <div className="glass-card glass-card-hover p-5 relative overflow-hidden flex flex-col justify-between">
+      {/* Top accent glow line */}
+      <div
+        className="absolute top-0 left-0 right-0 h-[2px]"
+        style={{ background: `linear-gradient(90deg, transparent, ${color}, transparent)` }}
+      />
 
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '12px' }}>
-        <div>
-          <p style={{ fontSize: '12px', color: '#71717a', fontWeight: 500, marginBottom: '2px' }}>{router.ip}</p>
-          <p style={{ fontSize: '14px', fontWeight: 600, color: '#e4e4e7', lineHeight: 1.2 }}>{router.label}</p>
+      <div>
+        {/* Card Header */}
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div className="min-w-0">
+            <span className="font-mono text-xs text-[#71717a] font-medium block">
+              {router.ip}
+            </span>
+            <h3 className="text-sm font-bold text-[#fafafa] truncate mt-0.5" title={router.label}>
+              {router.label}
+            </h3>
+          </div>
+          <Badge variant={online ? 'online' : 'offline'} dot>
+            {online ? 'Online' : 'Offline'}
+          </Badge>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span
-            className={online ? 'pulse-green' : 'pulse-red'}
-            style={{
-              width: '8px', height: '8px', borderRadius: '50%',
-              background: online ? '#22c55e' : '#ef4444',
-              display: 'inline-block', flexShrink: 0,
-            }}
-          />
-          {online
-            ? <Wifi size={14} style={{ color: '#22c55e' }} />
-            : <WifiOff size={14} style={{ color: '#ef4444' }} />}
+
+        {/* Hero Latency / Status */}
+        <div className="my-4">
+          <div className="flex items-baseline gap-1.5">
+            <span
+              className="text-3xl font-black tracking-tight"
+              style={{ color: online ? latencyColor(router.latency_ms) : '#71717a' }}
+            >
+              {online ? `${Math.round(router.latency_ms)}` : '—'}
+            </span>
+            {online && <span className="text-xs font-semibold text-[#71717a]">ms latency</span>}
+          </div>
+        </div>
+
+        {/* Stats Grid */}
+        <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
+          <div>
+            <p className="text-[10px] font-semibold text-[#71717a] uppercase tracking-wider">
+              24H Uptime
+            </p>
+            <p
+              className="text-sm font-bold mt-0.5"
+              style={{
+                color: uptime != null ? (uptime >= 99 ? '#10b981' : uptime >= 90 ? '#f59e0b' : '#f43f5e') : '#71717a',
+              }}
+            >
+              {uptime != null ? `${uptime}%` : '—'}
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold text-[#71717a] uppercase tracking-wider">
+              Health
+            </p>
+            <p className="text-sm font-bold text-[#fafafa] mt-0.5">
+              {online ? 'Optimal' : 'Unreachable'}
+            </p>
+          </div>
         </div>
       </div>
 
-      {/* Status */}
-      <div style={{ marginBottom: '16px' }}>
-        <span style={{
-          fontSize: '22px', fontWeight: 800, letterSpacing: '-0.03em',
-          color: online ? '#22c55e' : '#ef4444',
-          filter: `drop-shadow(0 0 8px ${online ? 'rgba(34,197,94,0.5)' : 'rgba(239,68,68,0.5)'})`,
-        }}>
-          {online ? 'Online' : 'Offline'}
+      {/* Footer Last Seen */}
+      <div className="mt-4 pt-3 border-t border-[rgba(255,255,255,0.05)] flex items-center justify-between text-[11px] text-[#71717a]">
+        <span className="flex items-center gap-1.5 truncate">
+          <Clock size={11} className="shrink-0" />
+          {router.last_seen ? formatDistanceIST(router.last_seen) : 'Never'}
         </span>
+        <a
+          href={`http://${router.ip}`}
+          target="_blank"
+          rel="noreferrer"
+          className="text-[#2df4ff] hover:underline font-medium text-[11px] shrink-0"
+        >
+          Admin &rarr;
+        </a>
       </div>
-
-      {/* Stats row */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-        <div style={{ padding: '8px 10px', background: 'rgba(255,255,255,0.03)', borderRadius: '6px' }}>
-          <p style={{ fontSize: '10px', color: '#52525b', marginBottom: '2px', fontWeight: 500 }}>LATENCY</p>
-          <p style={{ fontSize: '14px', fontWeight: 700, color: online ? latencyColor(router.latency_ms) : '#52525b' }}>
-            {online ? `${Math.round(router.latency_ms)}ms` : '—'}
-          </p>
-        </div>
-        <div style={{ padding: '8px 10px', background: 'rgba(255,255,255,0.03)', borderRadius: '6px' }}>
-          <p style={{ fontSize: '10px', color: '#52525b', marginBottom: '2px', fontWeight: 500 }}>UPTIME 24H</p>
-          <p style={{ fontSize: '14px', fontWeight: 700, color: uptime != null ? (uptime >= 99 ? '#22c55e' : uptime >= 90 ? '#f59e0b' : '#ef4444') : '#52525b' }}>
-            {uptime != null ? `${uptime}%` : '—'}
-          </p>
-        </div>
-      </div>
-
-      {/* Last seen */}
-      <p style={{ fontSize: '11px', color: '#3f3f46', marginTop: '10px', display: 'flex', alignItems: 'center', gap: '4px' }}>
-        <Clock size={10} />
-        {router.last_seen
-          ? formatDistanceIST(router.last_seen)
-          : 'Never'}
-      </p>
     </div>
   );
 }
 
-// ─── Custom Tooltip ────────────────────────────────────────────────────────
+// ─── Custom Chart Tooltip ──────────────────────────────────────────────────
 
-function CustomTooltip({ active, payload, label }: { active?: boolean; payload?: Array<{ name: string; value: number; color: string }>; label?: string }) {
+function CustomTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: Array<{ name: string; value: number; color: string }>;
+  label?: string;
+}) {
   if (!active || !payload?.length) return null;
   return (
-    <div style={{
-      background: '#18181b', border: '1px solid rgba(255,255,255,0.1)',
-      borderRadius: '8px', padding: '10px 14px', fontSize: '12px',
-    }}>
-      <p style={{ color: '#71717a', marginBottom: '6px' }}>{label}</p>
-      {payload.map(p => (
-        <div key={p.name} style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '2px' }}>
-          <span style={{ width: '8px', height: '8px', borderRadius: '2px', background: p.color, display: 'inline-block' }} />
-          <span style={{ color: '#a1a1aa' }}>{p.name}:</span>
-          <span style={{ color: '#fafafa', fontWeight: 600 }}>{p.value != null ? `${p.value}ms` : '—'}</span>
-        </div>
-      ))}
+    <div className="glass-card p-3 rounded-xl border border-[rgba(255,255,255,0.12)] text-xs shadow-2xl">
+      <p className="text-[#a1a1aa] font-semibold mb-2 font-mono">{label} IST</p>
+      <div className="space-y-1">
+        {payload.map(p => (
+          <div key={p.name} className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-1.5">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: p.color }}
+              />
+              <span className="text-[#d4d4d8]">{p.name}:</span>
+            </div>
+            <span className="font-bold text-[#fafafa] font-mono">
+              {p.value != null ? `${p.value}ms` : '—'}
+            </span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
-// ─── Main Page ─────────────────────────────────────────────────────────────
+// ─── Main Overview Page ────────────────────────────────────────────────────
 
-type TimeRange = '1h' | '6h' | '24h';
-
-export default function Overview() {
+export default function OverviewPage() {
   const [routers, setRouters] = useState<Router[]>([]);
   const [chartData, setChartData] = useState<ChartPoint[]>([]);
   const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [timeRange, setTimeRange] = useState<TimeRange>('6h');
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const fetchAll = useCallback(async () => {
+    setIsRefreshing(true);
     try {
       const [routersRes, historyRes] = await Promise.all([
         fetch('/api/routers'),
@@ -171,7 +197,7 @@ export default function Overview() {
 
       setRouters(Array.isArray(routersData) ? routersData : []);
 
-      // Build chart — bucket by 5-minute intervals
+      // Build chart points in IST
       const now = Date.now();
       const rangeMs = timeRange === '1h' ? 3600_000 : timeRange === '6h' ? 21600_000 : 86400_000;
       const cutoff = now - rangeMs;
@@ -214,6 +240,7 @@ export default function Overview() {
       console.error('Failed to fetch overview data', err);
     } finally {
       setLoading(false);
+      setIsRefreshing(false);
     }
   }, [timeRange]);
 
@@ -225,90 +252,107 @@ export default function Overview() {
   }, [fetchAll]);
 
   const onlineCount = routers.filter(r => r.is_online === 1).length;
-  const avgLatency = routers.filter(r => r.is_online === 1 && r.latency_ms > 0)
-    .reduce((s, r, _, a) => s + r.latency_ms / a.length, 0);
-  const avgUptime = routers.filter(r => r.uptime_24h != null)
-    .reduce((s, r, _, a) => s + (r.uptime_24h! / a.length), 0);
+  const avgLatency =
+    routers.filter(r => r.is_online === 1 && r.latency_ms > 0).reduce((s, r, _, a) => s + r.latency_ms / a.length, 0);
+  const avgUptime =
+    routers.filter(r => r.uptime_24h != null).reduce((s, r, _, a) => s + r.uptime_24h! / a.length, 0);
 
   return (
-    <div style={{ padding: '32px', maxWidth: '1200px' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '32px' }}>
-        <div>
-          <h1 style={{ fontSize: '26px', fontWeight: 800, letterSpacing: '-0.04em', color: '#fafafa', marginBottom: '4px' }}>
-            Network Overview
-          </h1>
-          <p style={{ color: '#52525b', fontSize: '13px' }}>
-            {lastUpdated ? `Last updated ${formatDistanceToNow(lastUpdated)} ago (IST)` : 'Loading...'}
-          </p>
-        </div>
-        <button
-          onClick={fetchAll}
-          style={{
-            display: 'flex', alignItems: 'center', gap: '6px',
-            padding: '8px 14px', background: 'rgba(255,255,255,0.05)',
-            border: '1px solid rgba(255,255,255,0.08)', borderRadius: '8px',
-            color: '#71717a', fontSize: '12px', cursor: 'pointer',
-            transition: 'all 0.15s ease',
-          }}
-          onMouseEnter={e => { (e.currentTarget as HTMLElement).style.color = '#fafafa'; (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.08)'; }}
-          onMouseLeave={e => { (e.currentTarget as HTMLElement).style.color = '#71717a'; (e.currentTarget as HTMLElement).style.background = 'rgba(255,255,255,0.05)'; }}
-        >
-          <RefreshCw size={12} /> Refresh
-        </button>
-      </div>
+    <div>
+      <PageHeader
+        title="Network Overview"
+        subtitle="Live telemetry and health status across all 4 routers"
+        icon={Globe}
+        lastUpdated={lastUpdated}
+        onRefresh={fetchAll}
+        isRefreshing={isRefreshing}
+      />
 
       {loading ? (
-        <div style={{ color: '#52525b', fontSize: '14px', padding: '60px 0', textAlign: 'center' }}>
-          <div style={{ width: '24px', height: '24px', border: '2px solid rgba(45,244,255,0.3)', borderTopColor: '#2df4ff', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 12px' }} />
-          Loading network data...
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <StatCardSkeleton />
+            <StatCardSkeleton />
+            <StatCardSkeleton />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <StatCardSkeleton />
+            <StatCardSkeleton />
+            <StatCardSkeleton />
+            <StatCardSkeleton />
+          </div>
+          <ChartSkeleton />
         </div>
       ) : (
         <>
-          {/* Summary stats */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '24px' }}>
-            {[
-              { icon: Server, label: 'Routers Online', value: `${onlineCount} / ${routers.length}`, color: onlineCount === routers.length ? '#22c55e' : '#ef4444' },
-              { icon: Zap, label: 'Avg Latency', value: avgLatency > 0 ? `${Math.round(avgLatency)}ms` : '—', color: latencyColor(avgLatency) },
-              { icon: TrendingUp, label: 'Avg Uptime 24h', value: avgUptime > 0 ? `${avgUptime.toFixed(1)}%` : '—', color: avgUptime >= 99 ? '#22c55e' : '#f59e0b' },
-            ].map(({ icon: Icon, label, value, color }) => (
-              <div key={label} className="glass-card" style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: '14px' }}>
-                <div style={{ padding: '10px', background: `${color}18`, borderRadius: '10px' }}>
-                  <Icon size={18} style={{ color }} />
-                </div>
-                <div>
-                  <p style={{ fontSize: '11px', color: '#52525b', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.05em' }}>{label}</p>
-                  <p style={{ fontSize: '20px', fontWeight: 800, color, letterSpacing: '-0.03em' }}>{value}</p>
-                </div>
-              </div>
-            ))}
+          {/* Top KPI Metrics Bar */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+            <StatCard
+              label="Routers Online"
+              value={`${onlineCount} / ${routers.length}`}
+              subtitle={onlineCount === routers.length ? 'All systems operational' : 'Network degraded'}
+              icon={Server}
+              color={onlineCount === routers.length ? '#10b981' : '#f43f5e'}
+              badge={
+                <Badge variant={onlineCount === routers.length ? 'online' : 'offline'} dot>
+                  {onlineCount === routers.length ? 'Healthy' : 'Degraded'}
+                </Badge>
+              }
+            />
+            <StatCard
+              label="Average Latency"
+              value={avgLatency > 0 ? `${Math.round(avgLatency)} ms` : '—'}
+              subtitle="Response time to local gateway"
+              icon={Zap}
+              color={latencyColor(avgLatency)}
+            />
+            <StatCard
+              label="Mesh Uptime (24H)"
+              value={avgUptime > 0 ? `${avgUptime.toFixed(1)}%` : '—'}
+              subtitle="Rolling 24-hour availability"
+              icon={TrendingUp}
+              color={avgUptime >= 99 ? '#10b981' : '#f59e0b'}
+            />
           </div>
 
-          {/* Router cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '28px' }}>
-            {routers.map((router, i) => (
-              <RouterCard key={router.id} router={router} color={ROUTER_COLORS[i % ROUTER_COLORS.length]} />
-            ))}
+          {/* Router Grid */}
+          <div className="mb-8">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-base font-bold text-[#fafafa]">Access Points & Routers</h2>
+              <span className="text-xs text-[#71717a]">4 Monitored Nodes</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              {routers.map((router, i) => (
+                <RouterCard
+                  key={router.id}
+                  router={router}
+                  color={ROUTER_COLORS[i % ROUTER_COLORS.length]}
+                />
+              ))}
+            </div>
           </div>
 
-          {/* Latency chart */}
-          <div className="glass-card" style={{ padding: '24px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+          {/* Latency History Chart */}
+          <div className="glass-card p-4 sm:p-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
               <div>
-                <h2 style={{ fontSize: '15px', fontWeight: 700, color: '#e4e4e7' }}>Latency History</h2>
-                <p style={{ fontSize: '12px', color: '#52525b' }}>Average response time per router</p>
+                <h2 className="text-base font-bold text-[#fafafa]">Latency History</h2>
+                <p className="text-xs text-[#71717a] mt-0.5">
+                  ICMP ping response time per router (in IST)
+                </p>
               </div>
-              <div style={{ display: 'flex', gap: '4px' }}>
+
+              {/* Time Range Selector */}
+              <div className="flex items-center gap-1 bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] p-1 rounded-xl self-start sm:self-auto">
                 {(['1h', '6h', '24h'] as TimeRange[]).map(r => (
                   <button
                     key={r}
                     onClick={() => setTimeRange(r)}
-                    style={{
-                      padding: '4px 10px', borderRadius: '6px', fontSize: '12px', fontWeight: 600,
-                      cursor: 'pointer', border: 'none', transition: 'all 0.15s ease',
-                      background: timeRange === r ? 'rgba(45,244,255,0.15)' : 'rgba(255,255,255,0.05)',
-                      color: timeRange === r ? '#2df4ff' : '#52525b',
-                    }}
+                    className={`btn-interactive px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+                      timeRange === r
+                        ? 'bg-[rgba(45,244,255,0.15)] text-[#2df4ff] shadow-sm'
+                        : 'text-[#71717a] hover:text-[#fafafa]'
+                    }`}
                   >
                     {r}
                   </button>
@@ -317,53 +361,65 @@ export default function Overview() {
             </div>
 
             {chartData.length === 0 ? (
-              <div style={{ textAlign: 'center', color: '#3f3f46', padding: '40px', fontSize: '13px' }}>
-                No data yet — ping history will appear here as data accumulates.
+              <div className="text-center py-16 text-xs text-[#71717a]">
+                Accumulating latency telemetry... Data will appear shortly.
               </div>
             ) : (
-              <ResponsiveContainer width="100%" height={260}>
-                <AreaChart data={chartData} margin={{ top: 5, right: 10, left: -10, bottom: 5 }}>
-                  <defs>
-                    {routers.map((r, i) => (
-                      <linearGradient key={r.id} id={`grad-${i}`} x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor={ROUTER_COLORS[i % ROUTER_COLORS.length]} stopOpacity={0.25} />
-                        <stop offset="95%" stopColor={ROUTER_COLORS[i % ROUTER_COLORS.length]} stopOpacity={0} />
-                      </linearGradient>
-                    ))}
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
-                  <XAxis dataKey="time" tick={{ fill: '#52525b', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fill: '#52525b', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => `${v}ms`} />
-                  <Tooltip content={<CustomTooltip />} />
-                  <Legend
-                    formatter={value => {
-                      const r = routers.find(r => r.id === value);
-                      return <span style={{ color: '#a1a1aa', fontSize: 12 }}>{r?.label ?? value}</span>;
-                    }}
-                  />
-                  {routers.map((r, i) => (
-                    <Area
-                      key={r.id}
-                      type="monotone"
-                      dataKey={r.id}
-                      name={r.id}
-                      stroke={ROUTER_COLORS[i % ROUTER_COLORS.length]}
-                      strokeWidth={2}
-                      fill={`url(#grad-${i})`}
-                      dot={false}
-                      connectNulls={false}
+              <div className="w-full h-72 sm:h-80">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <defs>
+                      {routers.map((r, i) => (
+                        <linearGradient key={r.id} id={`grad-${i}`} x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%" stopColor={ROUTER_COLORS[i % ROUTER_COLORS.length]} stopOpacity={0.25} />
+                          <stop offset="95%" stopColor={ROUTER_COLORS[i % ROUTER_COLORS.length]} stopOpacity={0} />
+                        </linearGradient>
+                      ))}
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
+                    <XAxis
+                      dataKey="time"
+                      tick={{ fill: '#71717a', fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
                     />
-                  ))}
-                </AreaChart>
-              </ResponsiveContainer>
+                    <YAxis
+                      tick={{ fill: '#71717a', fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      tickFormatter={v => `${v}ms`}
+                    />
+                    <Tooltip content={<CustomTooltip />} />
+                    <Legend
+                      formatter={value => {
+                        const r = routers.find(r => r.id === value);
+                        return (
+                          <span className="text-xs text-[#a1a1aa] font-medium mr-3">
+                            {r?.label ?? value}
+                          </span>
+                        );
+                      }}
+                    />
+                    {routers.map((r, i) => (
+                      <Area
+                        key={r.id}
+                        type="monotone"
+                        dataKey={r.id}
+                        name={r.label}
+                        stroke={ROUTER_COLORS[i % ROUTER_COLORS.length]}
+                        strokeWidth={2}
+                        fill={`url(#grad-${i})`}
+                        dot={false}
+                        connectNulls={false}
+                      />
+                    ))}
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
             )}
           </div>
         </>
       )}
-
-      <style>{`
-        @keyframes spin { to { transform: rotate(360deg); } }
-      `}</style>
     </div>
   );
 }
