@@ -25,8 +25,14 @@ export async function initDb() {
         latency_ms Float32
       ) ENGINE = MergeTree()
       ORDER BY (router_id, timestamp)
+      TTL timestamp + INTERVAL 90 DAY
     `,
   });
+
+  // Apply TTL to existing ping_logs table in case it was created without TTL
+  await clickhouse.command({
+    query: `ALTER TABLE ping_logs MODIFY TTL timestamp + INTERVAL 90 DAY`,
+  }).catch(() => { /* table may not support this; ignore */ });
 
   await clickhouse.command({
     query: `
@@ -34,10 +40,20 @@ export async function initDb() {
         id UUID DEFAULT generateUUIDv4(),
         router_id UUID,
         started_at DateTime,
-        ended_at Nullable(DateTime),
         note String
       ) ENGINE = MergeTree()
       ORDER BY (router_id, started_at)
+    `,
+  });
+
+  // Separate resolution table — avoids slow async MergeTree mutations
+  await clickhouse.command({
+    query: `
+      CREATE TABLE IF NOT EXISTS outage_resolutions (
+        outage_id UUID,
+        ended_at  DateTime
+      ) ENGINE = ReplacingMergeTree(ended_at)
+      ORDER BY outage_id
     `,
   });
 
@@ -47,6 +63,7 @@ export async function initDb() {
         mac        String,
         ip         String,
         hostname   String,
+        vendor     String DEFAULT '',
         label      String,
         first_seen DateTime DEFAULT now(),
         last_seen  DateTime DEFAULT now()
@@ -54,6 +71,11 @@ export async function initDb() {
       ORDER BY mac
     `,
   });
+
+  // Add vendor column to existing devices table if not present
+  await clickhouse.command({
+    query: `ALTER TABLE devices ADD COLUMN IF NOT EXISTS vendor String DEFAULT ''`,
+  }).catch(() => { /* ignore if already exists */ });
 
   await clickhouse.command({
     query: `

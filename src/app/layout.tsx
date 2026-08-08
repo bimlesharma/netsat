@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   description: "Real-time monitoring dashboard for your home network routers and devices.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${inter.variable} h-full`}>
       <body className="min-h-full flex bg-[#09090b] text-[#fafafa] antialiased">

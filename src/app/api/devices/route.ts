@@ -7,10 +7,9 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     await ensureDbInit();
-    // ReplacingMergeTree deduplicates on read with FINAL
     const result = await clickhouse.query({
       query: `
-        SELECT mac, ip, hostname, label, first_seen, last_seen
+        SELECT mac, ip, hostname, vendor, label, first_seen, last_seen
         FROM devices FINAL
         ORDER BY last_seen DESC
       `,

@@ -18,6 +18,30 @@ type RouterState = {
   outageId: string | null;
 };
 
+type RouterRecord = { id: string; ip: string; label: string };
+
+// ─── Router cache (static data — no need to query every 30s) ─────────────────
+
+let cachedRouters: RouterRecord[] | null = null;
+
+async function getRouters(): Promise<RouterRecord[]> {
+  if (cachedRouters) return cachedRouters;
+  const res = await clickhouse.query({
+    query: 'SELECT id, ip, label FROM routers',
+    format: 'JSONEachRow',
+  });
+  cachedRouters = await res.json<RouterRecord>();
+  console.log(`[cache] Loaded ${cachedRouters.length} routers.`);
+  return cachedRouters;
+}
+
+// ─── SQL helpers ─────────────────────────────────────────────────────────────
+
+/** Escape a string value for safe embedding in a ClickHouse SQL string literal */
+function esc(s: string): string {
+  return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
 // ─── Alerts ──────────────────────────────────────────────────────────────────
 
 async function sendAlert(message: string) {
@@ -40,13 +64,7 @@ const routerStates = new Map<string, RouterState>();
 
 async function runPingChecks() {
   console.log('[ping] Running ping checks...');
-
-  const routersResult = await clickhouse.query({
-    query: 'SELECT id, ip, label FROM routers',
-    format: 'JSONEachRow',
-  });
-
-  const routers = await routersResult.json<{ id: string; ip: string; label: string }>();
+  const routers = await getRouters();
 
   if (routers.length === 0) {
     console.log('[ping] No routers found in DB. Skipping.');
@@ -66,10 +84,8 @@ async function runPingChecks() {
       const success = isNowOnline ? 1 : 0;
 
       await clickhouse.command({
-        query: `
-          INSERT INTO ping_logs (id, router_id, timestamp, success, latency_ms)
-          VALUES (generateUUIDv4(), '${router.id}', now(), ${success}, ${latency ?? 0})
-        `,
+        query: `INSERT INTO ping_logs (router_id, timestamp, success, latency_ms)
+                VALUES ('${router.id}', now(), ${success}, ${latency ?? 0})`,
       });
 
       // ── Outage detection ───────────────────────────────────────────────────
@@ -77,25 +93,21 @@ async function runPingChecks() {
 
       if (prev !== undefined) {
         if (prev.isOnline && !isNowOnline) {
-          // Transition: UP → DOWN — open a new outage
+          // UP → DOWN — open a new outage
           const outageId = crypto.randomUUID();
           await clickhouse.command({
-            query: `
-              INSERT INTO outage_events (id, router_id, started_at, note)
-              VALUES ('${outageId}', '${router.id}', now(), '')
-            `,
+            query: `INSERT INTO outage_events (id, router_id, started_at, note)
+                    VALUES ('${outageId}', '${router.id}', now(), '')`,
           });
           routerStates.set(router.id, { ...prev, isOnline: false, outageId });
           await sendAlert(`🔴 **${router.label}** (${router.ip}) is **DOWN**`);
           console.log(`[ping] OUTAGE STARTED: ${router.label}`);
         } else if (!prev.isOnline && isNowOnline) {
-          // Transition: DOWN → UP — close the outage
+          // DOWN → UP — resolve the outage via resolution table (no async mutation)
           if (prev.outageId) {
             await clickhouse.command({
-              query: `
-                ALTER TABLE outage_events UPDATE ended_at = now()
-                WHERE id = '${prev.outageId}'
-              `,
+              query: `INSERT INTO outage_resolutions (outage_id, ended_at)
+                      VALUES ('${prev.outageId}', now())`,
             });
           }
           routerStates.set(router.id, { ...prev, isOnline: true, outageId: null });
@@ -105,7 +117,6 @@ async function runPingChecks() {
           routerStates.set(router.id, { ...prev, isOnline: isNowOnline });
         }
       } else {
-        // First check — initialise state
         routerStates.set(router.id, {
           id: router.id,
           ip: router.ip,
@@ -123,6 +134,34 @@ async function runPingChecks() {
     }
   }
 }
+
+// ─── MAC Vendor (OUI) Lookup ─────────────────────────────────────────────────
+
+const ouiCache = new Map<string, string>();
+
+async function lookupVendor(mac: string): Promise<string> {
+  const prefix = mac.substring(0, 8).toUpperCase(); // e.g. "AA:BB:CC"
+  if (ouiCache.has(prefix)) return ouiCache.get(prefix)!;
+
+  try {
+    // Use macvendors.com free API (1 req/s limit — we rate-limit below)
+    const res = await fetch(`https://api.macvendors.com/${encodeURIComponent(prefix)}`, {
+      signal: AbortSignal.timeout(4000),
+    });
+    if (res.ok) {
+      const vendor = (await res.text()).trim().substring(0, 64);
+      ouiCache.set(prefix, vendor);
+      return vendor;
+    }
+  } catch {
+    // no-op — vendor stays empty
+  }
+  ouiCache.set(prefix, '');
+  return '';
+}
+
+/** Sleep for ms milliseconds */
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 // ─── ARP Scanner / Device Discovery ─────────────────────────────────────────
 
@@ -146,7 +185,6 @@ async function runArpScanBinary(): Promise<ArpEntry[]> {
     const { stdout } = await execAsync('arp-scan -l --retry=2 --timeout=500', { timeout: 60_000 });
     const entries: ArpEntry[] = [];
     for (const line of stdout.split('\n')) {
-      // arp-scan output lines: "192.168.0.x\t00:11:22:33:44:55\tVendor"
       const match = line.match(/^(\d+\.\d+\.\d+\.\d+)\s+([0-9a-fA-F:]{17})/);
       if (match) {
         entries.push({ ip: match[1], mac: match[2].toLowerCase() });
@@ -159,27 +197,58 @@ async function runArpScanBinary(): Promise<ArpEntry[]> {
   }
 }
 
+/** Get set of known MACs from DB for new-device detection */
+async function getKnownMacs(): Promise<Set<string>> {
+  try {
+    const res = await clickhouse.query({
+      query: 'SELECT DISTINCT mac FROM devices FINAL',
+      format: 'JSONEachRow',
+    });
+    const rows = await res.json<{ mac: string }>();
+    return new Set(rows.map(r => r.mac));
+  } catch {
+    return new Set();
+  }
+}
+
 async function runArpScan() {
   console.log('[arp] Starting ARP scan with arp-scan...');
   try {
-    const entries = await runArpScanBinary();
+    const [entries, knownMacs] = await Promise.all([
+      runArpScanBinary(),
+      getKnownMacs(),
+    ]);
     console.log(`[arp] Found ${entries.length} devices.`);
 
     for (const { ip, mac } of entries) {
-      const hostname = await resolveHostname(ip);
+      const isNew = !knownMacs.has(mac);
+      const [hostname, vendor] = await Promise.all([
+        resolveHostname(ip),
+        lookupVendor(mac),
+      ]);
+      // Rate-limit OUI API: 1 req/s
+      await sleep(1100);
+
       await clickhouse.command({
-        query: `
-          INSERT INTO devices (mac, ip, hostname, label, first_seen, last_seen)
-          VALUES (
-            '${mac}',
-            '${ip}',
-            '${hostname.replace(/'/g, "\\'")}'  ,
-            '',
-            now(),
-            now()
-          )
-        `,
+        query: `INSERT INTO devices (mac, ip, hostname, vendor, label, first_seen, last_seen)
+                VALUES (
+                  '${esc(mac)}',
+                  '${esc(ip)}',
+                  '${esc(hostname)}',
+                  '${esc(vendor)}',
+                  '',
+                  now(),
+                  now()
+                )`,
       });
+
+      if (isNew) {
+        const displayName = hostname || vendor || ip;
+        await sendAlert(
+          `🆕 **New device** on the network!\n**IP**: \`${ip}\`  **MAC**: \`${mac}\`  **Name**: ${displayName}`
+        );
+        console.log(`[arp] New device detected: ${ip} (${mac}) ${vendor}`);
+      }
     }
     console.log(`[arp] Upserted ${entries.length} devices into DB.`);
   } catch (e) {
@@ -187,15 +256,139 @@ async function runArpScan() {
   }
 }
 
+// ─── Per-AP Device Association ────────────────────────────────────────────────
+// Scrapes each router admin page to discover which devices are connected to
+// which access point. Different firmware have different endpoints.
+
+type ApClient = { mac: string; ip: string; ap_ip: string; ap_label: string };
+
+async function scrapeRouterClients(router: RouterRecord): Promise<ApClient[]> {
+  const user = process.env.ROUTER_ADMIN_USER ?? 'admin';
+  const pass = process.env.ROUTER_ADMIN_PASS ?? 'admin';
+  const base = `http://${router.ip}`;
+  const auth = Buffer.from(`${user}:${pass}`).toString('base64');
+  const headers = {
+    Authorization: `Basic ${auth}`,
+    'User-Agent': 'Mozilla/5.0',
+  };
+
+  const candidates = [
+    // Tenda — common AJAX endpoint
+    { url: `${base}/goform/WifiClientList`, extract: tendaClients },
+    // TP-Link Archer — common API endpoint
+    { url: `${base}/cgi-bin/luci/;stok=/rpc?form=wireless_controller_wl_info`, extract: tplinkClients },
+    // D-Link — HNAP endpoint
+    { url: `${base}/HNAP1/`, extract: dlinkClients, method: 'POST' as const },
+    // Generic: try the stationinfo API used by many OpenWRT-derived firmwares
+    { url: `${base}/cgi-bin/api.cgi?cmd=getHostList`, extract: genericJsonClients },
+  ];
+
+  for (const { url, extract, method } of candidates) {
+    try {
+      const res = await fetch(url, {
+        method: method ?? 'GET',
+        headers,
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!res.ok) continue;
+      const text = await res.text();
+      const clients = extract(text, router);
+      if (clients.length > 0) {
+        console.log(`[ap-scrape] ${router.label}: found ${clients.length} clients via ${url}`);
+        return clients;
+      }
+    } catch {
+      // try next endpoint
+    }
+  }
+  return [];
+}
+
+function tendaClients(text: string, router: RouterRecord): ApClient[] {
+  try {
+    const data = JSON.parse(text);
+    const list: ApClient[] = [];
+    for (const client of (data?.clientList ?? data?.wifiClientList ?? [])) {
+      const mac = (client.mac ?? client.MAC ?? '').toLowerCase();
+      if (mac) list.push({ mac, ip: client.ip ?? '', ap_ip: router.ip, ap_label: router.label });
+    }
+    return list;
+  } catch { return []; }
+}
+
+function tplinkClients(text: string, router: RouterRecord): ApClient[] {
+  try {
+    const data = JSON.parse(text);
+    const list: ApClient[] = [];
+    for (const client of (data?.result?.assoc_list ?? [])) {
+      const mac = (client.mac ?? '').toLowerCase();
+      if (mac) list.push({ mac, ip: client.ip ?? '', ap_ip: router.ip, ap_label: router.label });
+    }
+    return list;
+  } catch { return []; }
+}
+
+function dlinkClients(text: string, router: RouterRecord): ApClient[] {
+  // D-Link returns XML — extract MAC addresses with regex
+  const macs = [...text.matchAll(/<MACAddress>([0-9A-Fa-f:]+)<\/MACAddress>/g)];
+  return macs.map(m => ({
+    mac: m[1].toLowerCase(),
+    ip: '',
+    ap_ip: router.ip,
+    ap_label: router.label,
+  }));
+}
+
+function genericJsonClients(text: string, router: RouterRecord): ApClient[] {
+  try {
+    const data = JSON.parse(text);
+    const list: ApClient[] = [];
+    for (const client of (data?.hostList ?? data?.clients ?? data?.devices ?? [])) {
+      const mac = (client.mac ?? client.macAddr ?? '').toLowerCase();
+      if (mac) list.push({ mac, ip: client.ip ?? '', ap_ip: router.ip, ap_label: router.label });
+    }
+    return list;
+  } catch { return []; }
+}
+
+async function runApScrape() {
+  console.log('[ap-scrape] Checking per-AP client lists...');
+  try {
+    const routers = await getRouters();
+    const allClients: ApClient[] = [];
+
+    for (const router of routers) {
+      const clients = await scrapeRouterClients(router);
+      allClients.push(...clients);
+    }
+
+    if (allClients.length === 0) {
+      console.log('[ap-scrape] No clients found — router admin pages may not expose a client API.');
+      return;
+    }
+
+    // Update devices table with AP association stored in label field
+    for (const client of allClients) {
+      await clickhouse.command({
+        query: `ALTER TABLE devices UPDATE label = '${esc(client.ap_label)}'
+                WHERE mac = '${esc(client.mac)}'`,
+      });
+    }
+
+    console.log(`[ap-scrape] Updated AP association for ${allClients.length} clients.`);
+  } catch (e) {
+    console.error('[ap-scrape] Failed:', e);
+  }
+}
+
 // ─── Speed Test ───────────────────────────────────────────────────────────────
 
 async function runSpeedTest() {
   console.log('[speed] Running speed test...');
-  // Skip if speedtest binary not installed (install may have failed)
   try {
     await execAsync('which speedtest', { timeout: 3000 });
   } catch {
-    console.log('[speed] speedtest binary not found — skipping. Will retry on next run.');
+    console.log('[speed] speedtest binary not found — skipping.');
     return;
   }
 
@@ -204,25 +397,34 @@ async function runSpeedTest() {
       'speedtest --accept-license --accept-gdpr --format=json',
       { timeout: 120_000 }
     );
+    let result: any = null;
+    for (const line of stdout.trim().split('\n')) {
+      try {
+        const parsed = JSON.parse(line.trim());
+        if (parsed.type === 'result' || parsed.download) {
+          result = parsed;
+          break;
+        }
+      } catch {
+        // ignore non-json line
+      }
+    }
+    if (!result) {
+      result = JSON.parse(stdout.trim());
+    }
 
-    const result = JSON.parse(stdout);
-
-    const download = (result.download?.bandwidth ?? 0) / 125000; // bytes/s → Mbps
+    const download = (result.download?.bandwidth ?? 0) / 125000;
     const upload = (result.upload?.bandwidth ?? 0) / 125000;
     const pingMs = result.ping?.latency ?? 0;
     const jitterMs = result.ping?.jitter ?? 0;
-    const serverName = (result.server?.name ?? 'Unknown').replace(/'/g, "\\'");
+    const serverName = esc(result.server?.name ?? 'Unknown');
 
     await clickhouse.command({
-      query: `
-        INSERT INTO speed_tests (id, timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, server_name)
-        VALUES (generateUUIDv4(), now(), ${download}, ${upload}, ${pingMs}, ${jitterMs}, '${serverName}')
-      `,
+      query: `INSERT INTO speed_tests (timestamp, download_mbps, upload_mbps, ping_ms, jitter_ms, server_name)
+              VALUES (now(), ${download}, ${upload}, ${pingMs}, ${jitterMs}, '${serverName}')`,
     });
 
-    console.log(
-      `[speed] ↓${download.toFixed(1)} Mbps  ↑${upload.toFixed(1)} Mbps  ping ${pingMs}ms  via ${serverName}`
-    );
+    console.log(`[speed] ↓${download.toFixed(1)} Mbps  ↑${upload.toFixed(1)} Mbps  ping ${pingMs}ms`);
 
     const threshold = parseFloat(process.env.SPEEDTEST_THRESHOLD_MBPS ?? '10');
     if (download < threshold) {
@@ -254,29 +456,29 @@ async function startWorker() {
 
   await initDb();
 
+  // Pre-load router cache
+  await getRouters();
+
   // Run immediately on start
   await runPingChecks();
   await runArpScan();
 
   // Ping every 30 seconds
-  cron.schedule('*/30 * * * * *', () => {
-    runPingChecks();
-  });
+  cron.schedule('*/30 * * * * *', () => { runPingChecks(); });
 
   // ARP scan every 5 minutes
-  cron.schedule('*/5 * * * *', () => {
-    runArpScan();
-  });
+  cron.schedule('*/5 * * * *', () => { runArpScan(); });
+
+  // Per-AP client scrape every 5 minutes (offset by 1 minute from ARP)
+  cron.schedule('1-59/5 * * * *', () => { runApScrape(); });
 
   // Speed test every 2 hours
-  cron.schedule('0 */2 * * *', () => {
-    runSpeedTest();
-  });
+  cron.schedule('0 */2 * * *', () => { runSpeedTest(); });
 
-  // Run first speed test after 30s so the worker starts quickly
+  // First speed test after 30s
   setTimeout(() => runSpeedTest(), 30_000);
 
-  console.log('✅ Worker running. Ping: 30s | ARP: 5min | Speed: 2h');
+  console.log('✅ Worker running. Ping: 30s | ARP: 5min | AP-scrape: 5min | Speed: 2h');
 }
 
 startWorker();

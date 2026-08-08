@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock, Filter, Download } from 'lucide-react';
-import { format, formatDuration, intervalToDuration } from 'date-fns';
+import { formatDuration, intervalToDuration } from 'date-fns';
+import { formatIST } from '@/lib/time';
 
 type Outage = {
   id: string;
@@ -38,13 +39,13 @@ function routerColor(id: string, routers: Router[]): string {
 }
 
 function exportCSV(outages: Outage[]) {
-  const header = 'Router,IP,Started At,Ended At,Duration (s),Status\n';
+  const header = 'Router,IP,Started At (IST),Ended At (IST),Duration (s),Status\n';
   const rows = outages.map(o =>
     [
-      o.router_label,
+      `"${o.router_label}"`,
       o.router_ip,
-      o.started_at,
-      o.ended_at ?? 'Ongoing',
+      formatIST(o.started_at, 'yyyy-MM-dd HH:mm:ss'),
+      o.ended_at ? formatIST(o.ended_at, 'yyyy-MM-dd HH:mm:ss') : 'Ongoing',
       o.duration_seconds,
       o.ended_at ? 'Resolved' : 'Active',
     ].join(',')
@@ -53,7 +54,7 @@ function exportCSV(outages: Outage[]) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `outages-${format(new Date(), 'yyyy-MM-dd')}.csv`;
+  a.download = `outages-${formatIST(new Date(), 'yyyy-MM-dd')}.csv`;
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -207,7 +208,7 @@ export default function LogsPage() {
               const color = routerColor(outage.router_id, routers);
               return (
                 <div
-                  key={outage.id}
+                  key={`${outage.id || outage.router_id}-${i}`}
                   style={{
                     display: 'flex', gap: '20px', padding: '18px 20px',
                     borderBottom: i < filtered.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none',
@@ -265,16 +266,16 @@ export default function LogsPage() {
 
                     <div style={{ display: 'flex', gap: '20px', flexWrap: 'wrap' }}>
                       <div>
-                        <p style={{ fontSize: '10px', color: '#3f3f46', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '1px' }}>Started</p>
+                        <p style={{ fontSize: '10px', color: '#3f3f46', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '1px' }}>Started (IST)</p>
                         <p style={{ fontSize: '12px', color: '#a1a1aa', fontFamily: 'monospace' }}>
-                          {format(new Date(outage.started_at), 'MMM d, yyyy HH:mm:ss')}
+                          {formatIST(outage.started_at, 'MMM d, yyyy HH:mm:ss')}
                         </p>
                       </div>
                       {outage.ended_at && (
                         <div>
-                          <p style={{ fontSize: '10px', color: '#3f3f46', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '1px' }}>Recovered</p>
+                          <p style={{ fontSize: '10px', color: '#3f3f46', fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '1px' }}>Recovered (IST)</p>
                           <p style={{ fontSize: '12px', color: '#a1a1aa', fontFamily: 'monospace' }}>
-                            {format(new Date(outage.ended_at), 'MMM d, yyyy HH:mm:ss')}
+                            {formatIST(outage.ended_at, 'MMM d, yyyy HH:mm:ss')}
                           </p>
                         </div>
                       )}

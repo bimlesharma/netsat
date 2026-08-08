@@ -5,7 +5,8 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
 import { Wifi, WifiOff, Clock, TrendingUp, Server, Zap, RefreshCw } from 'lucide-react';
-import { format, formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow } from 'date-fns';
+import { formatIST, formatDistanceIST, parseUtcDate } from '@/lib/time';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -120,7 +121,7 @@ function RouterCard({ router, color }: { router: Router; color: string }) {
       <p style={{ fontSize: '11px', color: '#3f3f46', marginTop: '10px', display: 'flex', alignItems: 'center', gap: '4px' }}>
         <Clock size={10} />
         {router.last_seen
-          ? `${formatDistanceToNow(new Date(router.last_seen))} ago`
+          ? formatDistanceIST(router.last_seen)
           : 'Never'}
       </p>
     </div>
@@ -180,7 +181,7 @@ export default function Overview() {
       const buckets = new Map<number, Record<string, number[]>>();
 
       for (const log of history) {
-        const t = new Date(log.timestamp).getTime();
+        const t = parseUtcDate(log.timestamp).getTime();
         if (t < cutoff) continue;
         const bucket = Math.floor(t / bucketMs) * bucketMs;
         if (!buckets.has(bucket)) {
@@ -199,7 +200,7 @@ export default function Overview() {
       const points: ChartPoint[] = Array.from(buckets.entries())
         .sort(([a], [b]) => a - b)
         .map(([ts, data]) => {
-          const point: ChartPoint = { time: format(new Date(ts), 'HH:mm') };
+          const point: ChartPoint = { time: formatIST(ts, 'HH:mm') };
           for (const id of routerIds) {
             const vals = data[id] ?? [];
             point[id] = vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
@@ -238,7 +239,7 @@ export default function Overview() {
             Network Overview
           </h1>
           <p style={{ color: '#52525b', fontSize: '13px' }}>
-            {lastUpdated ? `Last updated ${formatDistanceToNow(lastUpdated)} ago` : 'Loading...'}
+            {lastUpdated ? `Last updated ${formatDistanceToNow(lastUpdated)} ago (IST)` : 'Loading...'}
           </p>
         </div>
         <button

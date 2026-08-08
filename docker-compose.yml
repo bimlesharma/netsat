@@ -29,7 +29,8 @@ services:
       - NODE_ENV=development
     depends_on:
       - clickhouse
-    command: sh -c "npm install && npm run dev"
+    restart: unless-stopped
+    command: sh -c "apk add --no-cache curl gcompat tar && (curl -s https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux-x86_64.tgz | tar -xz -C /usr/local/bin speedtest || true) && npm install && npm run dev"
 
   worker:
     image: node:24-alpine
@@ -44,11 +45,12 @@ services:
       - CLICKHOUSE_HOST=http://localhost:8123
     depends_on:
       - clickhouse
+    restart: unless-stopped
     user: root
     network_mode: host
     cap_add:
       - NET_RAW
-    command: sh -c 'apk add --no-cache iputils bind-tools arp-scan curl libstdc++ && (curl -s https://install.speedtest.net/app/cli/install.sh | sh || echo "[worker] speedtest install skipped") && npm install && npx tsx src/worker/index.ts'
+    command: sh -c "apk add --no-cache iputils bind-tools arp-scan curl libstdc++ gcompat tar && (curl -s https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux-x86_64.tgz | tar -xz -C /usr/local/bin speedtest || true) && npm install && npx tsx src/worker/index.ts"
 
 volumes:
   clickhouse-data:

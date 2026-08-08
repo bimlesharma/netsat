@@ -11,6 +11,8 @@ export async function GET(request: Request) {
   try {
     await ensureDbInit();
 
+    // Join with outage_resolutions (INSERT-based — immediately consistent)
+    // rather than relying on async MergeTree mutations via ALTER TABLE UPDATE
     let query = `
       SELECT
         o.id,
@@ -18,15 +20,20 @@ export async function GET(request: Request) {
         r.label      AS router_label,
         r.ip         AS router_ip,
         o.started_at,
-        o.ended_at,
+        res.ended_at AS ended_at,
         o.note,
-        dateDiff('second', o.started_at, coalesce(o.ended_at, now())) AS duration_seconds
+        dateDiff('second', o.started_at, coalesce(res.ended_at, now())) AS duration_seconds
       FROM outage_events o
       JOIN routers r ON r.id = o.router_id
+      LEFT JOIN (
+        SELECT outage_id, max(ended_at) AS ended_at
+        FROM outage_resolutions FINAL
+        GROUP BY outage_id
+      ) res ON res.outage_id = o.id
     `;
 
     if (routerId) {
-      query += ` WHERE o.router_id = '${routerId}'`;
+      query += ` WHERE o.router_id = '${routerId.replace(/'/g, "\\'")}'`;
     }
 
     query += ` ORDER BY o.started_at DESC LIMIT 200`;

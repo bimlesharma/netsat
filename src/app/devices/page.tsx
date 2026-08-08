@@ -1,21 +1,18 @@
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
-import { Search, Cpu, Clock, Circle } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { Search, Cpu, Circle } from 'lucide-react';
+import { formatDistanceIST, isRecentlyActive, parseUtcDate } from '@/lib/time';
 
 type Device = {
   mac: string;
   ip: string;
   hostname: string;
+  vendor: string;
   label: string;
   first_seen: string;
   last_seen: string;
 };
-
-function isActive(lastSeen: string) {
-  return Date.now() - new Date(lastSeen).getTime() < 5 * 60 * 1000; // active if seen in last 5 min
-}
 
 export default function DevicesPage() {
   const [devices, setDevices] = useState<Device[]>([]);
@@ -51,7 +48,7 @@ export default function DevicesPage() {
         d.label.toLowerCase().includes(q)
       )
       .sort((a, b) => {
-        if (sortBy === 'last_seen') return new Date(b.last_seen).getTime() - new Date(a.last_seen).getTime();
+        if (sortBy === 'last_seen') return parseUtcDate(b.last_seen).getTime() - parseUtcDate(a.last_seen).getTime();
         if (sortBy === 'ip') {
           const toNum = (ip: string) => ip.split('.').map(n => parseInt(n).toString().padStart(3, '0')).join('');
           return toNum(a.ip).localeCompare(toNum(b.ip));
@@ -60,7 +57,7 @@ export default function DevicesPage() {
       });
   }, [devices, search, sortBy]);
 
-  const activeCount = devices.filter(d => isActive(d.last_seen)).length;
+  const activeCount = devices.filter(d => isRecentlyActive(d.last_seen)).length;
 
   return (
     <div style={{ padding: '32px', maxWidth: '1100px' }}>
@@ -137,14 +134,14 @@ export default function DevicesPage() {
           <table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                {['Status', 'IP Address', 'MAC Address', 'Hostname', 'First Seen', 'Last Seen'].map(h => (
+                {['Status', 'IP Address', 'MAC Address', 'Vendor / Hostname', 'Connected AP', 'Last Seen'].map(h => (
                   <th key={h} style={{ padding: '12px 16px', textAlign: 'left', fontSize: '11px', fontWeight: 600, color: '#52525b', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {filtered.map((device, i) => {
-                const active = isActive(device.last_seen);
+                const active = isRecentlyActive(device.last_seen);
                 return (
                   <tr
                     key={device.mac + i}
@@ -169,17 +166,31 @@ export default function DevicesPage() {
                     </td>
                     <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontSize: '13px', color: '#e4e4e7', fontWeight: 600 }}>{device.ip}</td>
                     <td style={{ padding: '12px 16px', fontFamily: 'monospace', fontSize: '12px', color: '#71717a' }}>{device.mac}</td>
-                    <td style={{ padding: '12px 16px', fontSize: '13px', color: device.hostname ? '#a1a1aa' : '#3f3f46' }}>
-                      {device.hostname || '—'}
-                    </td>
-                    <td style={{ padding: '12px 16px', fontSize: '12px', color: '#52525b' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <Clock size={10} />
-                        {formatDistanceToNow(new Date(device.first_seen))} ago
+                    <td style={{ padding: '12px 16px', fontSize: '13px' }}>
+                      <div>
+                        <p style={{ color: device.vendor ? '#a1a1aa' : '#3f3f46', fontSize: '13px' }}>
+                          {device.vendor || device.hostname || '—'}
+                        </p>
+                        {device.hostname && device.vendor && (
+                          <p style={{ color: '#52525b', fontSize: '11px', marginTop: '1px' }}>{device.hostname}</p>
+                        )}
                       </div>
                     </td>
+                    <td style={{ padding: '12px 16px', fontSize: '12px' }}>
+                      {device.label ? (
+                        <span style={{
+                          padding: '3px 8px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
+                          background: 'rgba(45,244,255,0.08)', border: '1px solid rgba(45,244,255,0.15)',
+                          color: '#2df4ff',
+                        }}>
+                          {device.label}
+                        </span>
+                      ) : (
+                        <span style={{ color: '#3f3f46' }}>—</span>
+                      )}
+                    </td>
                     <td style={{ padding: '12px 16px', fontSize: '12px', color: '#52525b' }}>
-                      {formatDistanceToNow(new Date(device.last_seen))} ago
+                      {formatDistanceIST(device.last_seen)}
                     </td>
                   </tr>
                 );

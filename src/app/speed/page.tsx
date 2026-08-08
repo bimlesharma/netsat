@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts';
 import { Gauge, ArrowDown, ArrowUp, Activity, Server } from 'lucide-react';
-import { format, formatDistanceToNow } from 'date-fns';
+import { formatIST, formatDistanceIST } from '@/lib/time';
 
 type SpeedResult = {
   id: string;
@@ -48,22 +48,46 @@ export default function SpeedPage() {
   const [results, setResults] = useState<SpeedResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [timeRange, setTimeRange] = useState<TimeRange>('7d');
+  const [running, setRunning] = useState(false);
+  const [runMsg, setRunMsg] = useState<string | null>(null);
+
+  const fetchResults = useCallback(async () => {
+    const hours = timeRange === '24h' ? 24 : timeRange === '7d' ? 168 : 720;
+    try {
+      const res = await fetch(`/api/speed?hours=${hours}`);
+      const data = await res.json();
+      setResults(Array.isArray(data) ? data : []);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  }, [timeRange]);
 
   useEffect(() => {
-    const hours = timeRange === '24h' ? 24 : timeRange === '7d' ? 168 : 720;
-    const fetch_ = async () => {
-      try {
-        const res = await fetch(`/api/speed?hours=${hours}`);
-        const data = await res.json();
-        setResults(Array.isArray(data) ? data : []);
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setLoading(false);
+    setLoading(true);
+    fetchResults();
+  }, [fetchResults]);
+
+  async function triggerSpeedTest() {
+    setRunning(true);
+    setRunMsg(null);
+    try {
+      const res = await fetch('/api/speed', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        setRunMsg(`✓ Done: ↓${data.download_mbps} Mbps  ↑${data.upload_mbps} Mbps  ${data.ping_ms.toFixed(0)}ms`);
+        await fetchResults();
+      } else {
+        setRunMsg(`✗ ${data.error}`);
       }
-    };
-    fetch_();
-  }, [timeRange]);
+    } catch (e) {
+      setRunMsg('✗ Request failed');
+    } finally {
+      setRunning(false);
+      setTimeout(() => setRunMsg(null), 8000);
+    }
+  }
 
   const latest = results[results.length - 1];
   const avgDown = results.length > 0 ? results.reduce((s, r) => s + r.download_mbps, 0) / results.length : 0;
@@ -71,7 +95,7 @@ export default function SpeedPage() {
   const avgPing = results.length > 0 ? results.reduce((s, r) => s + r.ping_ms, 0) / results.length : 0;
 
   const chartData = results.map(r => ({
-    time: format(new Date(r.timestamp), 'MMM d HH:mm'),
+    time: formatIST(r.timestamp, 'MMM d HH:mm'),
     Download: parseFloat(r.download_mbps.toFixed(1)),
     Upload: parseFloat(r.upload_mbps.toFixed(1)),
   }));
@@ -79,20 +103,44 @@ export default function SpeedPage() {
   return (
     <div style={{ padding: '32px', maxWidth: '1100px' }}>
       {/* Header */}
-      <div style={{ marginBottom: '28px' }}>
-        <h1 style={{ fontSize: '26px', fontWeight: 800, letterSpacing: '-0.04em', color: '#fafafa', marginBottom: '4px' }}>
-          Speed Tests
-        </h1>
-        <p style={{ color: '#52525b', fontSize: '13px' }}>
-          ISP performance over time — runs every 2 hours
-        </p>
+      <div style={{ marginBottom: '28px', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+        <div>
+          <h1 style={{ fontSize: '26px', fontWeight: 800, letterSpacing: '-0.04em', color: '#fafafa', marginBottom: '4px' }}>
+            Speed Tests
+          </h1>
+          <p style={{ color: '#52525b', fontSize: '13px' }}>
+            ISP performance over time — runs every 2 hours
+          </p>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px' }}>
+          <button
+            onClick={triggerSpeedTest}
+            disabled={running}
+            style={{
+              display: 'flex', alignItems: 'center', gap: '6px',
+              padding: '9px 16px', borderRadius: '8px', fontSize: '13px', fontWeight: 700,
+              cursor: running ? 'not-allowed' : 'pointer', transition: 'all 0.15s ease',
+              background: running ? 'rgba(45,244,255,0.05)' : 'rgba(45,244,255,0.12)',
+              color: running ? '#52525b' : '#2df4ff',
+              border: '1px solid rgba(45,244,255,0.2)',
+            } as React.CSSProperties}
+          >
+            <Gauge size={14} style={{ animation: running ? 'spin 1s linear infinite' : 'none' }} />
+            {running ? 'Running…' : 'Run Now'}
+          </button>
+          {runMsg && (
+            <p style={{ fontSize: '12px', color: runMsg.startsWith('✓') ? '#22c55e' : '#ef4444' }}>
+              {runMsg}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Latest result hero */}
       {latest && (
         <div className="gradient-border" style={{ borderRadius: '12px', padding: '24px', marginBottom: '24px' }}>
           <p style={{ fontSize: '11px', color: '#71717a', fontWeight: 500, letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: '16px' }}>
-            Latest Result — {formatDistanceToNow(new Date(latest.timestamp))} ago · via {latest.server_name}
+            Latest Result — {formatDistanceIST(latest.timestamp)} · via {latest.server_name}
           </p>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
             {[
@@ -205,7 +253,7 @@ export default function SpeedPage() {
                   onMouseLeave={e => (e.currentTarget as HTMLElement).style.background = 'transparent'}
                 >
                   <td style={{ padding: '11px 16px', fontSize: '12px', color: '#71717a' }}>
-                    {format(new Date(r.timestamp), 'MMM d, HH:mm')}
+                    {formatIST(r.timestamp, 'MMM d, HH:mm')}
                   </td>
                   <td style={{ padding: '11px 16px', fontSize: '13px', fontWeight: 700, color: speedColor(r.download_mbps) }}>
                     ↓ {r.download_mbps.toFixed(1)} Mbps
@@ -222,6 +270,7 @@ export default function SpeedPage() {
           </table>
         </div>
       )}
+      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
 }
