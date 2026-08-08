@@ -160,7 +160,7 @@ export function Sidebar() {
       </div>
 
       {/* Desktop Sticky Sidebar */}
-      <aside className="hidden md:flex flex-col w-60 min-w-60 h-screen sticky top-0 z-30 bg-[#0b0b0e] border-r border-[rgba(255,255,255,0.06)] shrink-0">
+      <aside className="hidden md:flex flex-col w-60 min-w-60 h-full z-30 bg-[#09090c] border border-[rgba(255,255,255,0.06)] rounded-[1.25rem] shrink-0 overflow-hidden shadow-2xl relative">
         {navContent}
       </aside>
     </>
