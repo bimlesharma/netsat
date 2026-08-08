@@ -5,6 +5,7 @@ import ping from 'ping';
 import dns from 'dns/promises';
 import { exec } from 'child_process';
 import { promisify } from 'util';
+import DNS from 'dns2';
 import { clickhouse } from '../db/client';
 import { initDb } from '../db/init';
 
@@ -250,6 +251,7 @@ async function runArpScan() {
     console.log(`[arp] Found ${entries.length} devices (including ${hostIfaces.length} host interfaces).`);
 
     for (const { ip, mac } of entries) {
+      deviceIpToMac.set(ip, mac);
       const isHost = hostIfaces.some(h => h.mac === mac);
       const isNew = !knownMacs.has(mac);
       const [hostname, vendor] = await Promise.all([
@@ -645,6 +647,84 @@ async function runSpeedTest() {
   }
 }
 
+// ─── DNS Interceptor ──────────────────────────────────────────────────────────
+
+const deviceIpToMac = new Map<string, string>();
+
+async function loadDeviceCache() {
+  try {
+    const res = await clickhouse.query({ query: 'SELECT mac, ip FROM devices FINAL', format: 'JSONEachRow' });
+    const rows = await res.json<{mac: string, ip: string}>();
+    for (const row of rows) {
+      if (row.ip && row.mac) deviceIpToMac.set(row.ip, row.mac);
+    }
+    console.log(`[cache] Loaded ${deviceIpToMac.size} device IP mappings.`);
+  } catch (e) {
+    console.error('[cache] Failed to load device cache:', e);
+  }
+}
+
+// Global resolve wrapper since dns2.resolve() might not be exported directly in all versions
+const dnsClient = new DNS();
+
+function initDnsServer() {
+  const dnsServer = DNS.createServer({
+    udp: true,
+    handle: async (request, send, rinfoRaw) => {
+      const rinfo = rinfoRaw as import('dgram').RemoteInfo;
+      const response = DNS.Packet.createResponseFromRequest(request);
+      const question = request.questions[0];
+      const domain = question?.name || '';
+      const ip = rinfo.address;
+
+      if (!domain) {
+        send(response);
+        return;
+      }
+
+      // Forward request to Cloudflare (1.1.1.1)
+      try {
+        const typeName = Object.keys(DNS.Packet.TYPE).find((k) => DNS.Packet.TYPE[k as keyof typeof DNS.Packet.TYPE] === question.type) || 'A';
+        const result = await dnsClient.resolve(domain, typeName, undefined, { clientIp: undefined });
+        if (result && result.answers) {
+          response.answers = result.answers;
+        }
+      } catch (e: any) {
+        // failed to forward
+      }
+
+      send(response);
+
+      // Async Log to DB
+      const mac = deviceIpToMac.get(ip) || '';
+      const typeStr = Object.keys(DNS.Packet.TYPE).find((k) => DNS.Packet.TYPE[k as keyof typeof DNS.Packet.TYPE] === question.type) || 'UNKNOWN';
+
+      clickhouse.command({
+        query: `INSERT INTO dns_logs (timestamp, device_mac, device_ip, domain, type, action)
+                VALUES (now(), '${esc(mac)}', '${esc(ip)}', '${esc(domain)}', '${esc(typeStr)}', 'allowed')`
+      }).catch(e => { /* ignore insert errors */ });
+    }
+  });
+
+  dnsServer.on('listening', () => {
+    console.log('[dns] Interceptor listening on UDP port 53');
+  });
+
+  dnsServer.on('error', (err) => {
+    console.error('[dns] Server error:', err);
+  });
+
+  dnsServer.listen({ udp: { port: 53, address: '0.0.0.0' } }).catch((e: any) => {
+    if (e.code === 'EACCES') {
+      console.log('[dns] Failed to bind to port 53 (Permission Denied). Worker needs root or NET_BIND_SERVICE.');
+    } else if (e.code === 'EADDRINUSE') {
+      console.log('[dns] Failed to bind to port 53 (Address in Use). Disable systemd-resolved on host if using network_mode: host.');
+    } else {
+      console.error('[dns] Failed to start:', e);
+    }
+  });
+}
+
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 
 async function startWorker() {
@@ -664,8 +744,12 @@ async function startWorker() {
 
   await initDb();
 
-  // Pre-load router cache
+  // Pre-load caches
   await getRouters();
+  await loadDeviceCache();
+
+  // Start DNS Interceptor
+  initDnsServer();
 
   // Run immediately on start
   await runPingChecks();

@@ -92,6 +92,21 @@ export async function initDb() {
     `,
   });
 
+  await clickhouse.command({
+    query: `
+      CREATE TABLE IF NOT EXISTS dns_logs (
+        timestamp  DateTime DEFAULT now(),
+        device_mac String,
+        device_ip  String,
+        domain     String,
+        type       String,
+        action     String
+      ) ENGINE = MergeTree()
+      ORDER BY timestamp
+      TTL timestamp + INTERVAL 30 DAY
+    `,
+  });
+
   // Seed the routers if they don't exist
   const existingRouters = await clickhouse.query({
     query: 'SELECT count() as count FROM routers',

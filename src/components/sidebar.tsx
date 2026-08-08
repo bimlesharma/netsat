@@ -13,11 +13,14 @@ import {
   Menu,
   X,
   ShieldCheck,
+  ShieldAlert,
+  Globe,
 } from 'lucide-react';
 
 const NAV = [
   { href: '/',         label: 'Overview',  icon: Activity },
   { href: '/topology', label: 'Topology',  icon: Network  },
+  { href: '/traffic',  label: 'Traffic',   icon: Globe    },
   { href: '/devices',  label: 'Devices',   icon: Cpu      },
   { href: '/speed',    label: 'Speed',     icon: Gauge    },
   { href: '/logs',     label: 'Logs',      icon: FileText },
