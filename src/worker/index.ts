@@ -6,6 +6,7 @@ import dns from 'dns/promises';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import DNS from 'dns2';
+import * as http from 'http';
 import { clickhouse } from '../db/client';
 import { initDb } from '../db/init';
 
@@ -810,6 +811,27 @@ function initDnsServer() {
   });
 }
 
+// ─── Local API Server for On-Demand Scanning ────────────────────────────────
+function initLocalApiServer() {
+  const server = http.createServer(async (req, res) => {
+    if (req.method === 'POST' && req.url === '/api/scan') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.write(JSON.stringify({ status: 'scanning' }));
+      res.end();
+      // Run synchronously, but don't block response
+      await runTendaDiscovery();
+      await runArpScan();
+    } else {
+      res.writeHead(404);
+      res.end('Not found');
+    }
+  });
+
+  server.listen(3001, '0.0.0.0', () => {
+    console.log('[api] Local API server listening on port 3001');
+  });
+}
+
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 
 async function startWorker() {
@@ -835,6 +857,7 @@ async function startWorker() {
 
   // Start DNS Interceptor
   initDnsServer();
+  initLocalApiServer();
 
   // Run immediately on start
   await runPingChecks();

@@ -19,8 +19,17 @@ type Device = {
   last_seen: string;
 };
 
+type DeviceHistory = {
+  timestamp: string;
+  mac: string;
+  ip: string;
+  hostname?: string;
+  vendor?: string;
+};
+
 export default function DevicesPage() {
   const [devices, setDevices] = useState<Device[]>([]);
+  const [history, setHistory] = useState<DeviceHistory[]>([]);
   const [routers, setRouters] = useState<Array<{ id: string; label: string; ip: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -29,17 +38,25 @@ export default function DevicesPage() {
 
   const { currentIp, isCurrentDevice } = useCurrentDevice(devices);
 
-  const fetchDevices = async () => {
+  const fetchDevices = async (forceScan = false) => {
     setIsRefreshing(true);
     try {
-      const [devRes, routRes] = await Promise.all([
+      if (forceScan) {
+        await fetch('/api/devices/scan', { method: 'POST' });
+        // Let the worker complete DB inserts
+        await new Promise(r => setTimeout(r, 1500));
+      }
+      const [devRes, routRes, histRes] = await Promise.all([
         fetch('/api/devices'),
         fetch('/api/routers'),
+        fetch('/api/devices/history'),
       ]);
       const data = await devRes.json();
       const routData = await routRes.json();
+      const histData = await histRes.json();
       setDevices(Array.isArray(data) ? data : []);
       setRouters(Array.isArray(routData) ? routData : []);
+      setHistory(Array.isArray(histData) ? histData : []);
     } catch (e) {
       console.error('Failed to fetch devices:', e);
     } finally {
@@ -78,6 +95,9 @@ export default function DevicesPage() {
       });
   }, [devices, search, sortBy]);
 
+  const activeFiltered = filtered.filter(d => isRecentlyActive(d.last_seen));
+  const idleFiltered = filtered.filter(d => !isRecentlyActive(d.last_seen));
+
   const activeCount = devices.filter(d => isRecentlyActive(d.last_seen)).length;
   const idleCount = devices.length - activeCount;
 
@@ -87,7 +107,7 @@ export default function DevicesPage() {
         title="Network Devices"
         subtitle="Discovered LAN hosts with active ARP telemetry & vendor identification"
         icon={Cpu}
-        onRefresh={fetchDevices}
+        onRefresh={() => fetchDevices(true)}
         isRefreshing={isRefreshing}
       />
 
@@ -168,26 +188,21 @@ export default function DevicesPage() {
             </div>
           </div>
 
-          {/* Native Client Device Banner */}
-          {currentIp && (
-            <div className="mb-4 p-3.5 rounded-xl bg-[rgba(45,244,255,0.07)] border border-[rgba(45,244,255,0.25)] flex items-center justify-between text-xs text-[#fafafa]">
-              <div className="flex items-center gap-2.5">
-                <UserCheck size={16} className="text-[#2df4ff] shrink-0" />
-                <span>
-                  Viewing dashboard from <strong className="text-[#2df4ff] font-mono">{currentIp}</strong> — highlighted below with <span className="text-[#2df4ff] font-semibold">★ This Device (You)</span>
-                </span>
-              </div>
-              <Badge variant="cyan">Native Client</Badge>
-            </div>
-          )}
 
-          {/* Responsive Data Table */}
-          <div className="glass-card overflow-hidden">
-            {filtered.length === 0 ? (
+
+          {/* Active Devices Table */}
+          <div className="glass-card overflow-hidden mb-8">
+            <div className="px-5 py-4 border-b border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.01)] flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-[#fafafa] flex items-center gap-2">
+                <Wifi size={16} className="text-[#10b981]" />
+                Active Devices ({activeFiltered.length})
+              </h2>
+            </div>
+            {activeFiltered.length === 0 ? (
               <div className="text-center py-16 px-4">
                 <Cpu size={32} className="text-[#3f3f46] mx-auto mb-3" />
                 <p className="text-sm text-[#71717a]">
-                  {search ? 'No devices match your search query' : 'No devices discovered yet via ARP scan.'}
+                  {search ? 'No active devices match your search query' : 'No active devices discovered.'}
                 </p>
               </div>
             ) : (
@@ -206,8 +221,7 @@ export default function DevicesPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[rgba(255,255,255,0.04)]">
-                    {filtered.map((device, i) => {
-                      const active = isRecentlyActive(device.last_seen);
+                    {activeFiltered.map((device, i) => {
                       const isNative = isCurrentDevice(device.ip) || isCurrentDevice(device.mac);
                       return (
                         <tr
@@ -220,37 +234,32 @@ export default function DevicesPage() {
                         >
                           <td className="px-4 py-3.5">
                             <div className="flex items-center gap-2">
-                              <Badge variant={active ? 'online' : 'idle'} dot>
-                                {active ? 'Active' : 'Idle'}
-                              </Badge>
-                              {isNative && (
-                                <Badge variant="cyan" className="font-bold">
-                                  ★ This Device (You)
-                                </Badge>
-                              )}
+                              <Badge variant="online" dot>Active</Badge>
                             </div>
                           </td>
-                          <td className="px-4 py-3.5 font-mono text-sm font-semibold text-[#fafafa]">
-                            <span className={isNative ? 'text-[#2df4ff] font-bold' : ''}>
+                          <td className="px-4 py-3.5">
+                            <span className="text-sm font-mono text-[#fafafa] bg-[rgba(255,255,255,0.06)] px-2 py-1 rounded-md">
                               {device.ip}
                             </span>
                           </td>
-                          <td className="px-4 py-3.5 font-mono text-xs text-[#71717a]">
-                            {device.mac}
+                          <td className="px-4 py-3.5">
+                            <span className="text-xs font-mono text-[#71717a] tracking-wider uppercase">
+                              {device.mac}
+                            </span>
                           </td>
-                          <td className="px-4 py-3.5 text-xs">
-                            <div className="min-w-0">
-                              <p className="font-semibold text-[#fafafa] truncate">
-                                {device.vendor || device.hostname || 'Unknown Vendor'}
-                              </p>
-                              {device.hostname && device.vendor && (
-                                <p className="text-[11px] text-[#71717a] font-mono truncate mt-0.5">
-                                  {device.hostname}
-                                </p>
+                          <td className="px-4 py-3.5 max-w-[200px]">
+                            <div className="flex flex-col">
+                              {device.vendor && (
+                                <span className="text-[11px] text-[#71717a] truncate mb-0.5">
+                                  {device.vendor}
+                                </span>
                               )}
+                              <span className="text-sm font-medium text-[#fafafa] truncate">
+                                {device.hostname || device.label || 'Unknown Device'}
+                              </span>
                             </div>
                           </td>
-                          <td className="px-4 py-3.5 text-xs">
+                          <td className="px-4 py-3.5">
                             <select
                               value={device.label || ''}
                               onChange={async e => {
@@ -280,8 +289,10 @@ export default function DevicesPage() {
                               ))}
                             </select>
                           </td>
-                          <td className="px-4 py-3.5 text-xs text-[#71717a]">
-                            {formatDistanceIST(device.last_seen)}
+                          <td className="px-4 py-3.5">
+                            <span className="text-sm text-[#fafafa]">
+                              {formatDistanceIST(device.last_seen)}
+                            </span>
                           </td>
                         </tr>
                       );
@@ -290,6 +301,116 @@ export default function DevicesPage() {
                 </table>
               </div>
             )}
+          </div>
+
+          {/* History & Idle Section */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Idle Devices */}
+            <div className="glass-card overflow-hidden">
+              <div className="px-5 py-4 border-b border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.01)] flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-[#fafafa] flex items-center gap-2">
+                  <Clock size={16} className="text-[#71717a]" />
+                  Idle Devices ({idleFiltered.length})
+                </h2>
+              </div>
+              <div className="overflow-x-auto max-h-[400px] custom-scrollbar">
+                <table className="w-full text-left border-collapse">
+                  <tbody className="divide-y divide-[rgba(255,255,255,0.04)]">
+                    {idleFiltered.length === 0 ? (
+                      <tr>
+                        <td className="text-center py-8 text-[#71717a] text-sm">No idle devices</td>
+                      </tr>
+                    ) : (
+                      idleFiltered.map((device, i) => (
+                        <tr key={device.mac + i} className="hover:bg-[rgba(255,255,255,0.02)]">
+                          <td className="px-4 py-3 max-w-[150px]">
+                            <div className="flex flex-col">
+                              <span className="text-[11px] text-[#71717a] truncate mb-0.5">
+                                {device.vendor || 'Unknown Vendor'}
+                              </span>
+                              <span className="text-sm font-medium text-[#fafafa] truncate">
+                                {device.hostname || device.label || device.ip}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="text-[11px] font-mono text-[#71717a] tracking-wider uppercase block">
+                              {device.mac}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <span className="text-xs text-[#71717a]">
+                              {formatDistanceIST(device.last_seen)}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* IP Connection History */}
+            <div className="glass-card overflow-hidden">
+              <div className="px-5 py-4 border-b border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.01)] flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-[#fafafa] flex items-center gap-2">
+                  <Server size={16} className="text-[#2df4ff]" />
+                  MAC-IP Lease History
+                </h2>
+              </div>
+              <div className="overflow-x-auto max-h-[400px] custom-scrollbar">
+                <table className="w-full text-left border-collapse">
+                  <thead className="sticky top-0 bg-[#09090b] z-10">
+                    <tr className="border-b border-[rgba(255,255,255,0.06)]">
+                      <th className="px-4 py-2 text-[10px] font-bold text-[#71717a] uppercase tracking-wider">Time</th>
+                      <th className="px-4 py-2 text-[10px] font-bold text-[#71717a] uppercase tracking-wider">Device</th>
+                      <th className="px-4 py-2 text-[10px] font-bold text-[#71717a] uppercase tracking-wider">IP Address</th>
+                      <th className="px-4 py-2 text-[10px] font-bold text-[#71717a] uppercase tracking-wider">MAC</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[rgba(255,255,255,0.04)]">
+                    {history.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="text-center py-8 text-[#71717a] text-sm">No IP history recorded</td>
+                      </tr>
+                    ) : (
+                      history.map((h, i) => (
+                        <tr key={i} className="hover:bg-[rgba(255,255,255,0.02)]">
+                          <td className="px-4 py-2.5 text-[11px] text-[#71717a]">
+                            {new Date(parseUtcDate(h.timestamp).getTime() - 5.5 * 60 * 60 * 1000).toLocaleString('en-US', {
+                              month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+                            })}
+                          </td>
+                          <td className="px-4 py-2.5 max-w-[120px]">
+                            <div className="flex flex-col">
+                              {h.vendor && (
+                                <span className="text-[10px] text-[#71717a] truncate mb-0.5">
+                                  {h.vendor}
+                                </span>
+                              )}
+                              <span className="text-[11px] font-medium text-[#fafafa] truncate">
+                                {h.hostname || h.ip}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span className="text-xs font-mono text-[#2df4ff] bg-[rgba(45,244,255,0.05)] px-1.5 py-0.5 rounded">
+                              {h.ip}
+                            </span>
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <span className="text-[10px] font-mono text-[#71717a] uppercase">
+                              {h.mac}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </>
       )}
