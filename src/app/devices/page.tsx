@@ -1,12 +1,13 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { Search, Cpu, Circle, Wifi, Clock, Server, ArrowUpDown } from 'lucide-react';
+import { Search, Cpu, Circle, Wifi, Clock, Server, UserCheck } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { TableSkeleton, StatCardSkeleton } from '@/components/ui/skeleton';
 import { formatDistanceIST, isRecentlyActive, parseUtcDate } from '@/lib/time';
+import { useCurrentDevice } from '@/lib/current-device';
 
 type Device = {
   mac: string;
@@ -20,17 +21,25 @@ type Device = {
 
 export default function DevicesPage() {
   const [devices, setDevices] = useState<Device[]>([]);
+  const [routers, setRouters] = useState<Array<{ id: string; label: string; ip: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [sortBy, setSortBy] = useState<'last_seen' | 'ip' | 'mac'>('last_seen');
   const [isRefreshing, setIsRefreshing] = useState(false);
 
+  const { currentIp, isCurrentDevice } = useCurrentDevice(devices);
+
   const fetchDevices = async () => {
     setIsRefreshing(true);
     try {
-      const res = await fetch('/api/devices');
-      const data = await res.json();
+      const [devRes, routRes] = await Promise.all([
+        fetch('/api/devices'),
+        fetch('/api/routers'),
+      ]);
+      const data = await devRes.json();
+      const routData = await routRes.json();
       setDevices(Array.isArray(data) ? data : []);
+      setRouters(Array.isArray(routData) ? routData : []);
     } catch (e) {
       console.error('Failed to fetch devices:', e);
     } finally {
@@ -159,6 +168,19 @@ export default function DevicesPage() {
             </div>
           </div>
 
+          {/* Native Client Device Banner */}
+          {currentIp && (
+            <div className="mb-4 p-3.5 rounded-xl bg-[rgba(45,244,255,0.07)] border border-[rgba(45,244,255,0.25)] flex items-center justify-between text-xs text-[#fafafa]">
+              <div className="flex items-center gap-2.5">
+                <UserCheck size={16} className="text-[#2df4ff] shrink-0" />
+                <span>
+                  Viewing dashboard from <strong className="text-[#2df4ff] font-mono">{currentIp}</strong> — highlighted below with <span className="text-[#2df4ff] font-semibold">★ This Device (You)</span>
+                </span>
+              </div>
+              <Badge variant="cyan">Native Client</Badge>
+            </div>
+          )}
+
           {/* Responsive Data Table */}
           <div className="glass-card overflow-hidden">
             {filtered.length === 0 ? (
@@ -186,18 +208,32 @@ export default function DevicesPage() {
                   <tbody className="divide-y divide-[rgba(255,255,255,0.04)]">
                     {filtered.map((device, i) => {
                       const active = isRecentlyActive(device.last_seen);
+                      const isNative = isCurrentDevice(device.ip) || isCurrentDevice(device.mac);
                       return (
                         <tr
                           key={device.mac + i}
-                          className="hover:bg-[rgba(255,255,255,0.02)] transition-colors duration-150"
+                          className={`transition-colors duration-150 ${
+                            isNative
+                              ? 'bg-[rgba(45,244,255,0.06)] hover:bg-[rgba(45,244,255,0.09)]'
+                              : 'hover:bg-[rgba(255,255,255,0.02)]'
+                          }`}
                         >
                           <td className="px-4 py-3.5">
-                            <Badge variant={active ? 'online' : 'idle'} dot>
-                              {active ? 'Active' : 'Idle'}
-                            </Badge>
+                            <div className="flex items-center gap-2">
+                              <Badge variant={active ? 'online' : 'idle'} dot>
+                                {active ? 'Active' : 'Idle'}
+                              </Badge>
+                              {isNative && (
+                                <Badge variant="cyan" className="font-bold">
+                                  ★ This Device (You)
+                                </Badge>
+                              )}
+                            </div>
                           </td>
                           <td className="px-4 py-3.5 font-mono text-sm font-semibold text-[#fafafa]">
-                            {device.ip}
+                            <span className={isNative ? 'text-[#2df4ff] font-bold' : ''}>
+                              {device.ip}
+                            </span>
                           </td>
                           <td className="px-4 py-3.5 font-mono text-xs text-[#71717a]">
                             {device.mac}
@@ -215,11 +251,34 @@ export default function DevicesPage() {
                             </div>
                           </td>
                           <td className="px-4 py-3.5 text-xs">
-                            {device.label ? (
-                              <Badge variant="cyan">{device.label}</Badge>
-                            ) : (
-                              <span className="text-[#3f3f46]">—</span>
-                            )}
+                            <select
+                              value={device.label || ''}
+                              onChange={async e => {
+                                const newLabel = e.target.value;
+                                try {
+                                  await fetch('/api/devices/assign', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ mac: device.mac, label: newLabel }),
+                                  });
+                                  setDevices(prev =>
+                                    prev.map(d => (d.mac === device.mac ? { ...d, label: newLabel } : d))
+                                  );
+                                } catch (err) {
+                                  console.error('Failed to assign AP', err);
+                                }
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-[rgba(45,244,255,0.08)] hover:bg-[rgba(45,244,255,0.15)] border border-[rgba(45,244,255,0.2)] text-xs text-[#2df4ff] font-semibold outline-none cursor-pointer"
+                            >
+                              <option value="" className="bg-[#121216] text-[#71717a]">
+                                Auto (Unassigned)
+                              </option>
+                              {routers.map(r => (
+                                <option key={r.id} value={r.label} className="bg-[#121216] text-[#fafafa]">
+                                  {r.label} ({r.ip})
+                                </option>
+                              ))}
+                            </select>
                           </td>
                           <td className="px-4 py-3.5 text-xs text-[#71717a]">
                             {formatDistanceIST(device.last_seen)}

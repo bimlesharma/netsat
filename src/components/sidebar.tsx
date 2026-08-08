@@ -107,12 +107,12 @@ export function Sidebar() {
 
       {/* Footer System Status */}
       <div className="p-4 mx-3 mb-4 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-        <div className="flex items-center gap-2 mb-1.5">
+        <div className="flex items-center gap-2 mb-1">
           <ShieldCheck size={14} className="text-[#10b981]" />
           <span className="text-xs font-semibold text-[#fafafa]">LAN Agent Active</span>
         </div>
-        <p className="text-[11px] text-[#71717a] leading-tight">
-          Polling 4 routers · 30s cycle
+        <p className="text-[10.5px] text-[#71717a] leading-tight">
+          Polling 4 AP nodes · 30s cycle
         </p>
       </div>
     </div>

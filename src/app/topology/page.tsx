@@ -24,6 +24,7 @@ import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { StatCardSkeleton } from '@/components/ui/skeleton';
 import { formatDistanceIST, isRecentlyActive } from '@/lib/time';
+import { useCurrentDevice } from '@/lib/current-device';
 
 export default function TopologyPage() {
   const [routers, setRouters] = useState<RouterData[]>([]);
@@ -35,6 +36,8 @@ export default function TopologyPage() {
   const [search, setSearch] = useState('');
   const [activeOnly, setActiveOnly] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+
+  const { currentIp, isCurrentDevice } = useCurrentDevice(devices);
 
   const fetchData = useCallback(async () => {
     setIsRefreshing(true);
@@ -76,7 +79,7 @@ export default function TopologyPage() {
 
   // Clients connected to selected router (if a router is selected)
   const connectedClients = selectedNode && (selectedNode.type === 'main_router' || selectedNode.type === 'ap')
-    ? devices.filter(d => d.label && selectedNode.label.toLowerCase().includes(d.label.toLowerCase()))
+    ? devices.filter(d => d.label === selectedNode.label)
     : [];
 
   return (
@@ -89,6 +92,12 @@ export default function TopologyPage() {
         isRefreshing={isRefreshing}
       >
         <div className="flex items-center gap-2 flex-wrap">
+          {currentIp && (
+            <Badge variant="cyan" className="hidden sm:inline-flex font-semibold">
+              You: {currentIp}
+            </Badge>
+          )}
+
           {/* Layout Mode Toggle */}
           <div className="flex bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] p-1 rounded-xl gap-1">
             <button
@@ -199,6 +208,7 @@ export default function TopologyPage() {
                 layoutMode={layoutMode}
                 filterQuery={search}
                 activeOnly={activeOnly}
+                currentDeviceIp={currentIp}
               />
             </div>
 
@@ -208,9 +218,16 @@ export default function TopologyPage() {
                 {/* Drawer Header */}
                 <div className="flex items-start justify-between gap-3 mb-4 pb-4 border-b border-[rgba(255,255,255,0.06)]">
                   <div>
-                    <Badge variant={selectedNode.type === 'gateway' ? 'purple' : selectedNode.type === 'main_router' ? 'cyan' : selectedNode.type === 'ap' ? 'cyan' : 'online'}>
-                      {selectedNode.type.replace('_', ' ').toUpperCase()}
-                    </Badge>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <Badge variant={selectedNode.type === 'gateway' ? 'purple' : selectedNode.type === 'main_router' ? 'cyan' : selectedNode.type === 'ap' ? 'cyan' : 'online'}>
+                        {selectedNode.type.replace('_', ' ').toUpperCase()}
+                      </Badge>
+                      {(isCurrentDevice(selectedNode.ip) || (selectedNode.mac && isCurrentDevice(selectedNode.mac))) && (
+                        <Badge variant="cyan" className="font-bold">
+                          ★ This Device (You)
+                        </Badge>
+                      )}
+                    </div>
                     <h3 className="text-lg font-extrabold text-[#fafafa] mt-2 truncate">
                       {selectedNode.label}
                     </h3>
@@ -300,6 +317,50 @@ export default function TopologyPage() {
                         <Clock size={11} className="text-[#2df4ff]" />
                         {formatDistanceIST(selectedNode.lastSeen)}
                       </p>
+                    </div>
+                  )}
+
+                  {/* Assign Access Point Selector (for device nodes) */}
+                  {selectedNode.type === 'device' && selectedNode.mac && (
+                    <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
+                      <p className="text-[10px] font-semibold text-[#71717a] uppercase tracking-wider mb-1.5">
+                        Connected Access Point
+                      </p>
+                      <select
+                        value={
+                          routers.find(r => r.label === devices.find(d => d.mac === selectedNode.mac)?.label)?.ip ||
+                          selectedNode.parentIp ||
+                          ''
+                        }
+                        onChange={async e => {
+                          const selectedIp = e.target.value;
+                          const selectedRouter = routers.find(r => r.ip === selectedIp);
+                          const newLabel = selectedRouter?.label || selectedIp;
+                          try {
+                            await fetch('/api/devices/assign', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ mac: selectedNode.mac, routerIp: selectedIp, label: newLabel }),
+                            });
+                            // Update devices state locally for immediate reactive graph update
+                            setDevices(prev =>
+                              prev.map(d => (d.mac === selectedNode.mac ? { ...d, label: newLabel } : d))
+                            );
+                            setSelectedNode(prev =>
+                              prev ? { ...prev, parentIp: selectedIp, parentLabel: newLabel } : null
+                            );
+                          } catch (err) {
+                            console.error('Failed to assign AP', err);
+                          }
+                        }}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-[rgba(255,255,255,0.05)] hover:bg-[rgba(255,255,255,0.08)] border border-[rgba(255,255,255,0.1)] text-xs text-[#fafafa] font-semibold outline-none cursor-pointer"
+                      >
+                        {routers.map(r => (
+                          <option key={r.id} value={r.ip} className="bg-[#121216] text-[#fafafa]">
+                            {r.label} ({r.ip})
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   )}
                 </div>

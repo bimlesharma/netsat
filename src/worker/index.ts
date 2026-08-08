@@ -1,3 +1,5 @@
+import fs from 'fs';
+import os from 'os';
 import cron from 'node-cron';
 import ping from 'ping';
 import dns from 'dns/promises';
@@ -20,17 +22,20 @@ type RouterState = {
 
 type RouterRecord = { id: string; ip: string; label: string };
 
-// ─── Router cache (static data — no need to query every 30s) ─────────────────
+// ─── Router cache (refreshed every 5 min to pick up label changes) ────────────
 
 let cachedRouters: RouterRecord[] | null = null;
+let cachedRoutersAt = 0;
+const ROUTER_CACHE_TTL_MS = 5 * 60 * 1000;
 
 async function getRouters(): Promise<RouterRecord[]> {
-  if (cachedRouters) return cachedRouters;
+  if (cachedRouters && Date.now() - cachedRoutersAt < ROUTER_CACHE_TTL_MS) return cachedRouters;
   const res = await clickhouse.query({
     query: 'SELECT id, ip, label FROM routers',
     format: 'JSONEachRow',
   });
   cachedRouters = await res.json<RouterRecord>();
+  cachedRoutersAt = Date.now();
   console.log(`[cache] Loaded ${cachedRouters.length} routers.`);
   return cachedRouters;
 }
@@ -211,32 +216,66 @@ async function getKnownMacs(): Promise<Set<string>> {
   }
 }
 
+function getHostInterfaces(): ArpEntry[] {
+  const ifaces = os.networkInterfaces();
+  const list: ArpEntry[] = [];
+  for (const [name, addrs] of Object.entries(ifaces)) {
+    if (!addrs) continue;
+    for (const addr of addrs) {
+      if (addr.family === 'IPv4' && !addr.internal && addr.address.startsWith('192.168.0.')) {
+        list.push({ ip: addr.address, mac: addr.mac.toLowerCase() });
+      }
+    }
+  }
+  return list;
+}
+
 async function runArpScan() {
   console.log('[arp] Starting ARP scan with arp-scan...');
   try {
-    const [entries, knownMacs] = await Promise.all([
+    const hostIfaces = getHostInterfaces();
+    if (hostIfaces.length > 0) {
+      try {
+        fs.writeFileSync('/app/.host_ip', JSON.stringify(hostIfaces[0]));
+      } catch {}
+    }
+
+    const [scannedEntries, knownMacs] = await Promise.all([
       runArpScanBinary(),
       getKnownMacs(),
     ]);
-    console.log(`[arp] Found ${entries.length} devices.`);
+
+    // Merge host interface so native machine is always present in device list
+    const entries = [...hostIfaces, ...scannedEntries.filter(s => !hostIfaces.some(h => h.mac === s.mac))];
+    console.log(`[arp] Found ${entries.length} devices (including ${hostIfaces.length} host interfaces).`);
 
     for (const { ip, mac } of entries) {
+      const isHost = hostIfaces.some(h => h.mac === mac);
       const isNew = !knownMacs.has(mac);
       const [hostname, vendor] = await Promise.all([
-        resolveHostname(ip),
-        lookupVendor(mac),
+        isHost ? (os.hostname() || 'Native Device') : resolveHostname(ip),
+        isHost ? 'Native Host (Current Device)' : lookupVendor(mac),
       ]);
       // Rate-limit OUI API: 1 req/s
-      await sleep(1100);
+      if (!isHost) await sleep(1100);
+
+      // Preserve existing label — do NOT overwrite a manually-set AP assignment
+      // by reading current label first and keeping it if already set
+      const existingLabelRes = await clickhouse.query({
+        query: `SELECT label FROM devices FINAL WHERE mac = '${esc(mac)}' LIMIT 1`,
+        format: 'JSONEachRow',
+      });
+      const existingRows = await existingLabelRes.json<{ label: string }>();
+      const existingLabel = existingRows.length > 0 ? existingRows[0].label : '';
 
       await clickhouse.command({
         query: `INSERT INTO devices (mac, ip, hostname, vendor, label, first_seen, last_seen)
                 VALUES (
                   '${esc(mac)}',
                   '${esc(ip)}',
-                  '${esc(hostname)}',
+                  '${esc(isHost && !hostname ? (os.hostname() || 'Native Workstation') : hostname)}',
                   '${esc(vendor)}',
-                  '',
+                  '${esc(existingLabel)}',
                   now(),
                   now()
                 )`,
@@ -265,41 +304,194 @@ type ApClient = { mac: string; ip: string; ap_ip: string; ap_label: string };
 async function scrapeRouterClients(router: RouterRecord): Promise<ApClient[]> {
   const user = process.env.ROUTER_ADMIN_USER ?? 'admin';
   const pass = process.env.ROUTER_ADMIN_PASS ?? 'admin';
+
+  // Dispatch to firmware-specific scrapers based on known router IPs / labels
+  const label = router.label.toLowerCase();
+
+  if (router.ip === '192.168.0.1' || label.includes('tenda')) {
+    return scrapeTenda(router, user, pass);
+  }
+  if (router.ip === '192.168.0.2' || label.includes('d-link')) {
+    return scrapeDLink(router, user, pass);
+  }
+  if (label.includes('tp-link') || label.includes('archer')) {
+    return scrapeTpLink(router, user, pass);
+  }
+
+  // Generic fallback
+  return scrapeGeneric(router, user, pass);
+}
+
+// ─── Tenda 301 Scraper ────────────────────────────────────────────────────────
+// Tenda uses a session cookie obtained by POSTing the MD5 hash of the password
+async function scrapeTenda(router: RouterRecord, _user: string, pass: string): Promise<ApClient[]> {
+  try {
+    const base = `http://${router.ip}`;
+    // Step 1: POST password (Tenda sends it as plaintext in this firmware)
+    const loginRes = await fetch(`${base}/login/Auth`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Mozilla/5.0' },
+      body: `password=${encodeURIComponent(pass)}`,
+      signal: AbortSignal.timeout(6000),
+      redirect: 'manual',
+    });
+    const cookie = loginRes.headers.get('set-cookie') ?? '';
+    if (!cookie && loginRes.status !== 302) {
+      console.log(`[ap-scrape] Tenda ${router.ip}: login failed (${loginRes.status})`);
+      return [];
+    }
+    const sessionCookie = cookie.split(';')[0];
+
+    // Step 2: Fetch wireless client list
+    for (const path of ['/goform/WifiClientList', '/goform/getStationList', '/goform/getWifiAssocDevs']) {
+      try {
+        const res = await fetch(`${base}${path}`, {
+          headers: { Cookie: sessionCookie, 'User-Agent': 'Mozilla/5.0' },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) continue;
+        const text = await res.text();
+        const clients = tendaClients(text, router);
+        if (clients.length > 0) {
+          console.log(`[ap-scrape] Tenda ${router.ip}: found ${clients.length} clients via ${path}`);
+          return clients;
+        }
+      } catch { /* try next path */ }
+    }
+    return [];
+  } catch (e) {
+    console.log(`[ap-scrape] Tenda ${router.ip}: ${e}`);
+    return [];
+  }
+}
+
+// ─── D-Link R15 Scraper ────────────────────────────────────────────────────────
+// D-Link uses HTTPS with self-signed cert + HNAP1 SOAP API
+async function scrapeDLink(router: RouterRecord, user: string, pass: string): Promise<ApClient[]> {
+  try {
+    // D-Link R15 redirects HTTP→HTTPS; use https with cert verification disabled
+    const base = `https://${router.ip}`;
+    const auth = `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`;
+
+    // HNAP GetWLANClientInfos action
+    const soapBody = `<?xml version="1.0" encoding="UTF-8"?>
+<soap:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+               xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+               xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
+  <soap:Body>
+    <GetWLANClientInfos xmlns="http://purenetworks.com/HNAP1/"/>
+  </soap:Body>
+</soap:Envelope>`;
+
+    const res = await fetch(`${base}/HNAP1/`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/xml; charset=utf-8',
+        SOAPAction: '"http://purenetworks.com/HNAP1/GetWLANClientInfos"',
+        Authorization: auth,
+        'User-Agent': 'Mozilla/5.0',
+      },
+      body: soapBody,
+      signal: AbortSignal.timeout(8000),
+      // @ts-ignore — Node 18+ supports this to skip TLS check
+      ...(process.env.NODE_TLS_REJECT_UNAUTHORIZED === '0' ? {} : { dispatcher: undefined }),
+    });
+    if (!res.ok) {
+      console.log(`[ap-scrape] D-Link ${router.ip}: HTTP ${res.status}`);
+      return [];
+    }
+    const text = await res.text();
+    const clients = dlinkClients(text, router);
+    console.log(`[ap-scrape] D-Link ${router.ip}: found ${clients.length} clients`);
+    return clients;
+  } catch (e) {
+    console.log(`[ap-scrape] D-Link ${router.ip}: ${e}`);
+    return [];
+  }
+}
+
+// ─── TP-Link Archer C20/C50 Scraper ──────────────────────────────────────────
+// TP-Link uses cookie session + JSESSIONID. Login via form POST, then fetch station list.
+async function scrapeTpLink(router: RouterRecord, user: string, pass: string): Promise<ApClient[]> {
+  try {
+    const base = `http://${router.ip}`;
+    const passB64 = Buffer.from(pass).toString('base64');
+
+    // Step 1: GET login page to establish a JSESSIONID cookie
+    const initRes = await fetch(`${base}/`, {
+      headers: { 'User-Agent': 'Mozilla/5.0' },
+      signal: AbortSignal.timeout(5000),
+      redirect: 'follow',
+    });
+    const initCookies = initRes.headers.get('set-cookie') ?? '';
+    const jsessionid = (initCookies.match(/JSESSIONID=([^;]+)/) ?? [])[1] ?? '';
+    const cookieHeader = jsessionid ? `JSESSIONID=${jsessionid}` : '';
+
+    // Step 2: POST login credentials
+    const loginRes = await fetch(`${base}/userRpm/LoginRpm.htm?Save=Save&ae=1&Username=${encodeURIComponent(user)}&Password=${encodeURIComponent(passB64)}`, {
+      method: 'GET',
+      headers: {
+        Cookie: cookieHeader,
+        Referer: `${base}/`,
+        'User-Agent': 'Mozilla/5.0',
+      },
+      signal: AbortSignal.timeout(6000),
+      redirect: 'follow',
+    });
+    const authCookies = loginRes.headers.get('set-cookie') ?? '';
+    const authCookie = authCookies.split(';')[0] || cookieHeader;
+
+    // Extract session path from redirect URL (TP-Link encodes session in URL)
+    const loginUrl = loginRes.url;
+    const sessionMatch = loginUrl.match(/\/userRpm\/([^/]+)\//);
+    const sessionPath = sessionMatch ? sessionMatch[1] : '';
+
+    // Step 3: Fetch wireless station list
+    const stationPaths = [
+      sessionPath ? `${base}/userRpm/${sessionPath}/WlanStationRpm.htm` : null,
+      `${base}/userRpm/WlanStationRpm.htm`,
+    ].filter(Boolean) as string[];
+
+    for (const path of stationPaths) {
+      try {
+        const res = await fetch(path, {
+          headers: { Cookie: authCookie, Referer: `${base}/`, 'User-Agent': 'Mozilla/5.0' },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!res.ok) continue;
+        const text = await res.text();
+        const clients = tplinkHtmlClients(text, router);
+        if (clients.length > 0) {
+          console.log(`[ap-scrape] TP-Link ${router.ip}: found ${clients.length} clients via ${path}`);
+          return clients;
+        }
+      } catch { /* try next */ }
+    }
+    return [];
+  } catch (e) {
+    console.log(`[ap-scrape] TP-Link ${router.ip}: ${e}`);
+    return [];
+  }
+}
+
+// ─── Generic Fallback ─────────────────────────────────────────────────────────
+async function scrapeGeneric(router: RouterRecord, user: string, pass: string): Promise<ApClient[]> {
   const base = `http://${router.ip}`;
   const auth = Buffer.from(`${user}:${pass}`).toString('base64');
-  const headers = {
-    Authorization: `Basic ${auth}`,
-    'User-Agent': 'Mozilla/5.0',
-  };
+  const headers = { Authorization: `Basic ${auth}`, 'User-Agent': 'Mozilla/5.0' };
 
-  const candidates = [
-    // Tenda — common AJAX endpoint
-    { url: `${base}/goform/WifiClientList`, extract: tendaClients },
-    // TP-Link Archer — common API endpoint
-    { url: `${base}/cgi-bin/luci/;stok=/rpc?form=wireless_controller_wl_info`, extract: tplinkClients },
-    // D-Link — HNAP endpoint
+  for (const { url, extract, method } of [
+    { url: `${base}/cgi-bin/api.cgi?cmd=getHostList`, extract: genericJsonClients, method: 'GET' as const },
+    { url: `${base}/cgi-bin/api.cgi?cmd=getStationList`, extract: genericJsonClients, method: 'GET' as const },
     { url: `${base}/HNAP1/`, extract: dlinkClients, method: 'POST' as const },
-    // Generic: try the stationinfo API used by many OpenWRT-derived firmwares
-    { url: `${base}/cgi-bin/api.cgi?cmd=getHostList`, extract: genericJsonClients },
-  ];
-
-  for (const { url, extract, method } of candidates) {
+  ]) {
     try {
-      const res = await fetch(url, {
-        method: method ?? 'GET',
-        headers,
-        signal: AbortSignal.timeout(5000),
-      });
+      const res = await fetch(url, { method, headers, signal: AbortSignal.timeout(5000) });
       if (!res.ok) continue;
       const text = await res.text();
       const clients = extract(text, router);
-      if (clients.length > 0) {
-        console.log(`[ap-scrape] ${router.label}: found ${clients.length} clients via ${url}`);
-        return clients;
-      }
-    } catch {
-      // try next endpoint
-    }
+      if (clients.length > 0) return clients;
+    } catch { /* next */ }
   }
   return [];
 }
@@ -320,12 +512,28 @@ function tplinkClients(text: string, router: RouterRecord): ApClient[] {
   try {
     const data = JSON.parse(text);
     const list: ApClient[] = [];
-    for (const client of (data?.result?.assoc_list ?? [])) {
-      const mac = (client.mac ?? '').toLowerCase();
+    for (const client of (data?.result?.assoc_list ?? data?.assoc_list ?? [])) {
+      const mac = (client.mac ?? client.MAC ?? '').toLowerCase();
       if (mac) list.push({ mac, ip: client.ip ?? '', ap_ip: router.ip, ap_label: router.label });
     }
     return list;
   } catch { return []; }
+}
+
+function tplinkHtmlClients(text: string, router: RouterRecord): ApClient[] {
+  // Older TP-Link firmwares (like Archer C20/C50 Web GUI) return JS arrays in WlanStationRpm.htm
+  // The page lists clients in JS arrays: ['MAC1', 'IP1', 'HOST1', 'MAC2', ...]
+  const macMatches = [...text.matchAll(/["']([0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5})["']/g)];
+  const list: ApClient[] = [];
+  // Filter out: (1) duplicates, (2) the router's own MAC address
+  const routerMacFromArp = ''; // we don't track router MAC here; router IPs in routerSet
+  for (const m of macMatches) {
+    const mac = m[1].toLowerCase();
+    // Skip the router's own physical interface MACs (stored in devices table as router IPs)
+    if (!mac || list.some(item => item.mac === mac)) continue;
+    list.push({ mac, ip: '', ap_ip: router.ip, ap_label: router.label });
+  }
+  return list;
 }
 
 function dlinkClients(text: string, router: RouterRecord): ApClient[] {

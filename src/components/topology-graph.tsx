@@ -51,6 +51,8 @@ export type TopologyNode = {
   uptime24h?: number | null;
   lastSeen?: string;
   parentId?: string;
+  parentIp?: string;
+  parentLabel?: string;
   x: number;
   y: number;
 };
@@ -73,6 +75,7 @@ type Props = {
   layoutMode: 'tree' | 'radial';
   filterQuery?: string;
   activeOnly?: boolean;
+  currentDeviceIp?: string | null;
 };
 
 // Device icon selector based on vendor / hostname
@@ -93,6 +96,7 @@ export function TopologyGraph({
   layoutMode,
   filterQuery = '',
   activeOnly = false,
+  currentDeviceIp = null,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
@@ -252,23 +256,34 @@ export function TopologyGraph({
     }
 
     // 4. Cluster Client Devices under their AP or Main router
-    // Distribute devices evenly across APs
-    const parents = apNodes.length > 0 ? apNodes : (mainRouter ? [nodeList.find(n => n.id === mainRouter.id)!] : []);
+    // Include both Main Router and Slave APs as valid parent targets
+    const allParentRouters = [
+      ...(mainRouter ? [nodeList.find(n => n.id === mainRouter.id)!] : []),
+      ...apNodes,
+    ];
     const devicesByParent = new Map<string, DeviceData[]>();
-    parents.forEach(p => devicesByParent.set(p.id, []));
+    allParentRouters.forEach(p => devicesByParent.set(p.id, []));
 
     filteredDevices.forEach((dev, index) => {
-      // If device has a matching label from scraping, use it; otherwise distribute round-robin
-      let targetParent = parents.find(p => dev.label && p.label.toLowerCase().includes(dev.label.toLowerCase()));
+      // Try matching device.label against router label or router IP
+      let targetParent = allParentRouters.find(p => {
+        if (!dev.label) return false;
+        const dl = dev.label.toLowerCase();
+        const pl = p.label.toLowerCase();
+        return pl.includes(dl) || dl.includes(pl) || dev.label.includes(p.ip) || (p.ip === '192.168.0.2' && dl.includes('d-link')) || (p.ip === '192.168.0.1' && dl.includes('tenda'));
+      });
+
+      // Fallback: round-robin across slave APs (or all routers)
       if (!targetParent) {
-        targetParent = parents[index % parents.length];
+        const pool = apNodes.length > 0 ? apNodes : allParentRouters;
+        targetParent = pool[index % pool.length];
       }
       if (targetParent) {
         devicesByParent.get(targetParent.id)?.push(dev);
       }
     });
 
-    parents.forEach(parent => {
+    allParentRouters.forEach(parent => {
       const devList = devicesByParent.get(parent.id) || [];
       const count = devList.length;
       if (count === 0) return;
@@ -295,6 +310,8 @@ export function TopologyGraph({
             isOnline: active,
             lastSeen: dev.last_seen,
             parentId: parent.id,
+            parentIp: parent.ip,
+            parentLabel: parent.label,
             x: devX,
             y: devY,
           };
@@ -333,6 +350,8 @@ export function TopologyGraph({
             isOnline: active,
             lastSeen: dev.last_seen,
             parentId: parent.id,
+            parentIp: parent.ip,
+            parentLabel: parent.label,
             x: devX,
             y: devY,
           };
@@ -572,18 +591,20 @@ export function TopologyGraph({
             const isAP = node.type === 'ap';
             const isGateway = node.type === 'gateway';
             const isDev = node.type === 'device';
+            const isNative = Boolean(currentDeviceIp && (node.ip === currentDeviceIp || node.mac === currentDeviceIp));
 
             // Colors
             let themeColor = '#2df4ff';
             if (isGateway) themeColor = '#a855f7';
             else if (isMain) themeColor = '#2df4ff';
             else if (isAP) themeColor = '#3b82f6';
-            else if (node.isOnline) themeColor = '#22c55e';
+            else if (isNative) themeColor = '#2df4ff';
+            else if (node.isOnline) themeColor = '#10b981';
             else themeColor = '#71717a';
 
-            if (!node.isOnline) themeColor = '#ef4444';
+            if (!node.isOnline && !isNative) themeColor = '#ef4444';
 
-            const nodeRadius = isGateway ? 28 : isMain ? 32 : isAP ? 26 : 18;
+            const nodeRadius = isGateway ? 28 : isMain ? 32 : isAP ? 26 : isNative ? 22 : 18;
 
             const IconComponent =
               isGateway
@@ -606,6 +627,18 @@ export function TopologyGraph({
                 onMouseLeave={() => setHoveredNodeId(null)}
                 style={{ cursor: 'pointer' }}
               >
+                {/* Native Device Glowing Double Halo */}
+                {isNative && (
+                  <circle
+                    r={nodeRadius + 10}
+                    fill="none"
+                    stroke="#2df4ff"
+                    strokeWidth="1.5"
+                    strokeDasharray="4 3"
+                    className="pulse-green"
+                  />
+                )}
+
                 {/* Outer Ring & Pulse for Online Nodes */}
                 {node.isOnline && (
                   <circle
@@ -614,7 +647,7 @@ export function TopologyGraph({
                     stroke={themeColor}
                     strokeWidth="1.5"
                     opacity={isSelected || isHovered ? 0.8 : 0.3}
-                    className={isMain || isGateway ? 'pulse-glow' : undefined}
+                    className={isMain || isGateway || isNative ? 'pulse-glow' : undefined}
                   />
                 )}
 
@@ -622,9 +655,9 @@ export function TopologyGraph({
                 <circle
                   r={nodeRadius}
                   fill="#121216"
-                  stroke={isSelected ? '#ffffff' : themeColor}
-                  strokeWidth={isSelected ? 2.5 : isHovered ? 2 : 1.5}
-                  filter={isSelected || isHovered ? 'url(#glow)' : undefined}
+                  stroke={isSelected || isNative ? '#2df4ff' : themeColor}
+                  strokeWidth={isSelected || isNative ? 2.5 : isHovered ? 2 : 1.5}
+                  filter={isSelected || isHovered || isNative ? 'url(#glow)' : undefined}
                 />
 
                 {/* Center Icon */}
@@ -679,20 +712,21 @@ export function TopologyGraph({
                 <text
                   y={nodeRadius + 15}
                   textAnchor="middle"
-                  fill={isSelected ? '#ffffff' : '#e4e4e7'}
+                  fill={isNative ? '#2df4ff' : isSelected ? '#ffffff' : '#e4e4e7'}
                   fontSize={isMain || isGateway ? 12 : isAP ? 11 : 9.5}
-                  fontWeight={isMain || isGateway ? 700 : 600}
+                  fontWeight={isMain || isGateway || isNative ? 700 : 600}
                 >
-                  {node.label.length > 20 ? `${node.label.slice(0, 18)}…` : node.label}
+                  {isNative ? `★ ${node.label} (You)` : node.label.length > 20 ? `${node.label.slice(0, 18)}…` : node.label}
                 </text>
 
                 {/* IP Subtitle */}
                 <text
                   y={nodeRadius + 27}
                   textAnchor="middle"
-                  fill="#71717a"
+                  fill={isNative ? '#2df4ff' : '#71717a'}
                   fontSize="9"
                   fontFamily="monospace"
+                  fontWeight={isNative ? 600 : 400}
                 >
                   {node.ip}
                 </text>

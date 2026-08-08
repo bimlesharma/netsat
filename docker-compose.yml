@@ -43,6 +43,8 @@ services:
     environment:
       - NODE_ENV=development
       - CLICKHOUSE_HOST=http://localhost:8123
+      # Allow self-signed certs for D-Link R15 which uses HTTPS with a self-signed cert
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
     depends_on:
       - clickhouse
     restart: unless-stopped

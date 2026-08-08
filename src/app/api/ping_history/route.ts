@@ -17,7 +17,10 @@ export async function GET(request: Request) {
     `;
     
     if (routerId) {
-      query += ` AND router_id = '${routerId}'`;
+      // Validate as UUID to prevent SQL injection
+      if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(routerId)) {
+        query += ` AND router_id = '${routerId}'`;
+      }
     }
     
     query += ` ORDER BY timestamp ASC`;
