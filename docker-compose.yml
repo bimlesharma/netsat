@@ -41,10 +41,14 @@ services:
       - .env
     environment:
       - NODE_ENV=development
+      - CLICKHOUSE_HOST=http://localhost:8123
     depends_on:
       - clickhouse
     user: root
-    command: sh -c "apk add --no-cache iputils && npm install && npx tsx src/worker/index.ts"
+    network_mode: host
+    cap_add:
+      - NET_RAW
+    command: sh -c 'apk add --no-cache iputils bind-tools arp-scan curl libstdc++ && (curl -s https://install.speedtest.net/app/cli/install.sh | sh || echo "[worker] speedtest install skipped") && npm install && npx tsx src/worker/index.ts'
 
 volumes:
   clickhouse-data:

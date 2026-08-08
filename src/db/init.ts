@@ -2,7 +2,7 @@ import { clickhouse } from './client';
 
 export async function initDb() {
   console.log('Initializing database schema...');
-  
+
   await clickhouse.command({
     query: `
       CREATE TABLE IF NOT EXISTS routers (
@@ -41,14 +41,43 @@ export async function initDb() {
     `,
   });
 
+  await clickhouse.command({
+    query: `
+      CREATE TABLE IF NOT EXISTS devices (
+        mac        String,
+        ip         String,
+        hostname   String,
+        label      String,
+        first_seen DateTime DEFAULT now(),
+        last_seen  DateTime DEFAULT now()
+      ) ENGINE = ReplacingMergeTree(last_seen)
+      ORDER BY mac
+    `,
+  });
+
+  await clickhouse.command({
+    query: `
+      CREATE TABLE IF NOT EXISTS speed_tests (
+        id            UUID DEFAULT generateUUIDv4(),
+        timestamp     DateTime DEFAULT now(),
+        download_mbps Float64,
+        upload_mbps   Float64,
+        ping_ms       Float64,
+        jitter_ms     Float64,
+        server_name   String
+      ) ENGINE = MergeTree()
+      ORDER BY timestamp
+    `,
+  });
+
   // Seed the routers if they don't exist
   const existingRouters = await clickhouse.query({
     query: 'SELECT count() as count FROM routers',
     format: 'JSONEachRow',
   });
-  
+
   const result = await existingRouters.json<{ count: string }>();
-  
+
   if (result.length > 0 && parseInt(result[0].count, 10) === 0) {
     console.log('Seeding initial routers...');
     await clickhouse.command({

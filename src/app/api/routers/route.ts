@@ -9,23 +9,32 @@ export async function GET() {
     await ensureDbInit();
     const routersResult = await clickhouse.query({
       query: `
-        SELECT 
-            r.id, 
-            r.ip, 
+        SELECT
+            r.id,
+            r.ip,
             r.label,
-            latest.success as is_online,
-            latest.latency_ms as latency_ms,
-            latest.last_ping as last_seen
+            latest.success     AS is_online,
+            latest.latency_ms  AS latency_ms,
+            latest.last_ping   AS last_seen,
+            uptime.uptime_24h  AS uptime_24h
         FROM routers r
         LEFT JOIN (
-            SELECT 
+            SELECT
                 router_id,
-                argMax(success, timestamp) as success,
-                argMax(latency_ms, timestamp) as latency_ms,
-                max(timestamp) as last_ping
+                argMax(success, timestamp)   AS success,
+                argMax(latency_ms, timestamp) AS latency_ms,
+                max(timestamp)               AS last_ping
             FROM ping_logs
             GROUP BY router_id
         ) AS latest ON r.id = latest.router_id
+        LEFT JOIN (
+            SELECT
+                router_id,
+                round(countIf(success = 1) * 100.0 / count(), 1) AS uptime_24h
+            FROM ping_logs
+            WHERE timestamp >= now() - INTERVAL 24 HOUR
+            GROUP BY router_id
+        ) AS uptime ON r.id = uptime.router_id
       `,
       format: 'JSONEachRow',
     });

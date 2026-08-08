@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   try {
     await ensureDbInit();
     let query = `
-      SELECT timestamp, success, latency_ms 
+      SELECT router_id, timestamp, success, latency_ms 
       FROM ping_logs
       WHERE timestamp >= now() - INTERVAL 1 DAY
     `;
