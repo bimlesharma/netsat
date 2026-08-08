@@ -39,22 +39,22 @@ export function PageHeader({
       <div>
         <div className="flex items-center gap-2.5 mb-1">
           {Icon && (
-            <div className="p-1.5 rounded-lg bg-[rgba(45,244,255,0.08)] border border-[rgba(45,244,255,0.18)] text-[#2df4ff]">
+            <div className="p-1.5 rounded-lg bg-[rgba(45,244,255,0.08)] border border-[rgba(45,244,255,0.18)] text-primary">
               <Icon size={20} />
             </div>
           )}
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#fafafa]">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
             {title}
           </h1>
           {badge}
         </div>
-        <div className="flex items-center gap-3 text-xs sm:text-sm text-[#71717a]">
+        <div className="flex items-center gap-3 text-xs sm:text-sm text-muted-foreground">
           <span>{subtitle}</span>
           {currentTime && (
             <>
               <span className="text-[#3f3f46]">·</span>
               <span className="flex items-center gap-1 text-[#a1a1aa] font-mono text-xs">
-                <Clock size={12} className="text-[#2df4ff]" />
+                <Clock size={12} className="text-primary" />
                 {currentTime} IST
               </span>
             </>
@@ -68,10 +68,10 @@ export function PageHeader({
           <button
             onClick={onRefresh}
             disabled={isRefreshing}
-            className="btn-interactive flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.08)] border border-[rgba(255,255,255,0.08)] hover:border-[rgba(45,244,255,0.25)] text-[#a1a1aa] hover:text-[#fafafa] transition-all cursor-pointer disabled:opacity-50"
+            className="btn-interactive flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.08)] border border-[rgba(255,255,255,0.08)] hover:border-[rgba(45,244,255,0.25)] text-[#a1a1aa] hover:text-foreground transition-all cursor-pointer disabled:opacity-50"
             title="Refresh telemetry"
           >
-            <RefreshCw size={13} className={isRefreshing ? 'animate-spin text-[#2df4ff]' : ''} />
+            <RefreshCw size={13} className={isRefreshing ? 'animate-spin text-primary' : ''} />
             <span className="hidden sm:inline">Refresh</span>
           </button>
         )}

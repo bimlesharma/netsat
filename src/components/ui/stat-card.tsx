@@ -50,7 +50,7 @@ export function StatCard({
           <Icon size={20} className="shrink-0" />
         </div>
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold tracking-wider text-[#71717a] uppercase mb-0.5 truncate">
+          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase mb-0.5 truncate">
             {label}
           </p>
           <div className="flex items-baseline gap-2">
@@ -62,7 +62,7 @@ export function StatCard({
             </p>
           </div>
           {subtitle && (
-            <p className="text-[11px] text-[#71717a] font-normal truncate mt-0.5">
+            <p className="text-[11px] text-muted-foreground font-normal truncate mt-0.5">
               {subtitle}
             </p>
           )}

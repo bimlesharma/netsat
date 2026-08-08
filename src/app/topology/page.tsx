@@ -60,7 +60,7 @@ export default function TopologyPage() {
   }, []);
 
   useEffect(() => {
-    setLoading(true);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
     const iv = setInterval(fetchData, 15_000);
     return () => clearInterval(iv);
@@ -104,8 +104,8 @@ export default function TopologyPage() {
               onClick={() => setLayoutMode('tree')}
               className={`btn-interactive flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
                 layoutMode === 'tree'
-                  ? 'bg-[rgba(45,244,255,0.15)] text-[#2df4ff]'
-                  : 'text-[#71717a] hover:text-[#fafafa]'
+                  ? 'bg-[rgba(45,244,255,0.15)] text-primary'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               <GitFork size={13} />
@@ -115,8 +115,8 @@ export default function TopologyPage() {
               onClick={() => setLayoutMode('radial')}
               className={`btn-interactive flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
                 layoutMode === 'radial'
-                  ? 'bg-[rgba(45,244,255,0.15)] text-[#2df4ff]'
-                  : 'text-[#71717a] hover:text-[#fafafa]'
+                  ? 'bg-[rgba(45,244,255,0.15)] text-primary'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               <Radio size={13} />
@@ -130,7 +130,7 @@ export default function TopologyPage() {
             className={`btn-interactive px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer border ${
               activeOnly
                 ? 'bg-[rgba(16,185,129,0.12)] border-[rgba(16,185,129,0.3)] text-[#34d399]'
-                : 'bg-[rgba(255,255,255,0.04)] border-[rgba(255,255,255,0.08)] text-[#71717a] hover:text-[#fafafa]'
+                : 'bg-[rgba(255,255,255,0.04)] border-[rgba(255,255,255,0.08)] text-muted-foreground hover:text-foreground'
             }`}
           >
             {activeOnly ? '● Active Only' : '○ All Devices'}
@@ -185,14 +185,14 @@ export default function TopologyPage() {
           <div className="relative mb-4 max-w-md">
             <Search
               size={14}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#71717a] pointer-events-none"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
             />
             <input
               type="text"
               placeholder="Search nodes by IP, MAC, hostname, vendor..."
               value={search}
               onChange={e => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.06)] focus:bg-[rgba(255,255,255,0.07)] border border-[rgba(255,255,255,0.08)] focus:border-[rgba(45,244,255,0.3)] rounded-xl text-sm text-[#fafafa] placeholder-[#71717a] outline-none transition-all"
+              className="w-full pl-9 pr-4 py-2 bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.06)] focus:bg-[rgba(255,255,255,0.07)] border border-[rgba(255,255,255,0.08)] focus:border-[rgba(45,244,255,0.3)] rounded-xl text-sm text-foreground placeholder-[#71717a] outline-none transition-all"
             />
           </div>
 
@@ -228,13 +228,13 @@ export default function TopologyPage() {
                         </Badge>
                       )}
                     </div>
-                    <h3 className="text-lg font-extrabold text-[#fafafa] mt-2 truncate">
+                    <h3 className="text-lg font-extrabold text-foreground mt-2 truncate">
                       {selectedNode.label}
                     </h3>
                   </div>
                   <button
                     onClick={() => setSelectedNode(null)}
-                    className="p-1.5 rounded-lg text-[#71717a] hover:text-[#fafafa] hover:bg-[rgba(255,255,255,0.06)] transition-colors cursor-pointer"
+                    className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-[rgba(255,255,255,0.06)] transition-colors cursor-pointer"
                     aria-label="Close details"
                   >
                     <X size={16} />
@@ -255,15 +255,15 @@ export default function TopologyPage() {
                 <div className="space-y-3 mb-5">
                   {/* IP Address */}
                   <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                    <p className="text-[10px] font-semibold text-[#71717a] uppercase tracking-wider mb-1">IP Address</p>
+                    <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">IP Address</p>
                     <div className="flex items-center justify-between">
-                      <span className="font-mono text-sm font-semibold text-[#fafafa]">{selectedNode.ip}</span>
+                      <span className="font-mono text-sm font-semibold text-foreground">{selectedNode.ip}</span>
                       <button
                         onClick={() => copyToClipboard(selectedNode.ip, 'ip')}
-                        className="btn-interactive p-1 text-[#71717a] hover:text-[#2df4ff] cursor-pointer"
+                        className="btn-interactive p-1 text-muted-foreground hover:text-primary cursor-pointer"
                         title="Copy IP"
                       >
-                        {copiedField === 'ip' ? <Check size={13} className="text-[#10b981]" /> : <Copy size={13} />}
+                        {copiedField === 'ip' ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
                       </button>
                     </div>
                   </div>
@@ -271,15 +271,15 @@ export default function TopologyPage() {
                   {/* MAC Address */}
                   {selectedNode.mac && (
                     <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                      <p className="text-[10px] font-semibold text-[#71717a] uppercase tracking-wider mb-1">MAC Address</p>
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">MAC Address</p>
                       <div className="flex items-center justify-between">
                         <span className="font-mono text-xs text-[#a1a1aa]">{selectedNode.mac}</span>
                         <button
                           onClick={() => copyToClipboard(selectedNode.mac!, 'mac')}
-                          className="btn-interactive p-1 text-[#71717a] hover:text-[#2df4ff] cursor-pointer"
+                          className="btn-interactive p-1 text-muted-foreground hover:text-primary cursor-pointer"
                           title="Copy MAC"
                         >
-                          {copiedField === 'mac' ? <Check size={13} className="text-[#10b981]" /> : <Copy size={13} />}
+                          {copiedField === 'mac' ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
                         </button>
                       </div>
                     </div>
@@ -288,8 +288,8 @@ export default function TopologyPage() {
                   {/* Vendor / Hostname */}
                   {(selectedNode.vendor || selectedNode.hostname) && (
                     <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                      <p className="text-[10px] font-semibold text-[#71717a] uppercase tracking-wider mb-1">Vendor / Hostname</p>
-                      <p className="text-xs font-semibold text-[#fafafa]">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Vendor / Hostname</p>
+                      <p className="text-xs font-semibold text-foreground">
                         {selectedNode.vendor || selectedNode.hostname}
                       </p>
                     </div>
@@ -299,12 +299,12 @@ export default function TopologyPage() {
                   {selectedNode.latencyMs !== undefined && (
                     <div className="grid grid-cols-2 gap-2">
                       <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                        <p className="text-[10px] font-semibold text-[#71717a] uppercase tracking-wider mb-0.5">Latency</p>
-                        <p className="text-base font-bold text-[#10b981]">{Math.round(selectedNode.latencyMs)} ms</p>
+                        <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">Latency</p>
+                        <p className="text-base font-bold text-emerald-500">{Math.round(selectedNode.latencyMs)} ms</p>
                       </div>
                       <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                        <p className="text-[10px] font-semibold text-[#71717a] uppercase tracking-wider mb-0.5">24H Uptime</p>
-                        <p className="text-base font-bold text-[#2df4ff]">{selectedNode.uptime24h ?? 100}%</p>
+                        <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">24H Uptime</p>
+                        <p className="text-base font-bold text-primary">{selectedNode.uptime24h ?? 100}%</p>
                       </div>
                     </div>
                   )}
@@ -312,9 +312,9 @@ export default function TopologyPage() {
                   {/* Last Seen */}
                   {selectedNode.lastSeen && (
                     <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                      <p className="text-[10px] font-semibold text-[#71717a] uppercase tracking-wider mb-0.5">Last Seen (IST)</p>
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">Last Seen (IST)</p>
                       <p className="text-xs text-[#a1a1aa] flex items-center gap-1.5 mt-0.5">
-                        <Clock size={11} className="text-[#2df4ff]" />
+                        <Clock size={11} className="text-primary" />
                         {formatDistanceIST(selectedNode.lastSeen)}
                       </p>
                     </div>
@@ -323,7 +323,7 @@ export default function TopologyPage() {
                   {/* Assign Access Point Selector (for device nodes) */}
                   {selectedNode.type === 'device' && selectedNode.mac && (
                     <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                      <p className="text-[10px] font-semibold text-[#71717a] uppercase tracking-wider mb-1.5">
+                      <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
                         Connected Access Point
                       </p>
                       <select
@@ -353,10 +353,10 @@ export default function TopologyPage() {
                             console.error('Failed to assign AP', err);
                           }
                         }}
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-[rgba(255,255,255,0.05)] hover:bg-[rgba(255,255,255,0.08)] border border-[rgba(255,255,255,0.1)] text-xs text-[#fafafa] font-semibold outline-none cursor-pointer"
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-[rgba(255,255,255,0.05)] hover:bg-[rgba(255,255,255,0.08)] border border-[rgba(255,255,255,0.1)] text-xs text-foreground font-semibold outline-none cursor-pointer"
                       >
                         {routers.map(r => (
-                          <option key={r.id} value={r.ip} className="bg-[#121216] text-[#fafafa]">
+                          <option key={r.id} value={r.ip} className="bg-card text-foreground">
                             {r.label} ({r.ip})
                           </option>
                         ))}
@@ -371,7 +371,7 @@ export default function TopologyPage() {
                     href={`http://${selectedNode.ip}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="btn-interactive flex items-center justify-center gap-2 w-full p-2.5 rounded-xl text-xs font-bold bg-[rgba(45,244,255,0.12)] hover:bg-[rgba(45,244,255,0.2)] border border-[rgba(45,244,255,0.25)] text-[#2df4ff] shadow-[0_0_15px_rgba(45,244,255,0.1)] no-underline mb-4 cursor-pointer"
+                    className="btn-interactive flex items-center justify-center gap-2 w-full p-2.5 rounded-xl text-xs font-bold bg-[rgba(45,244,255,0.12)] hover:bg-[rgba(45,244,255,0.2)] border border-[rgba(45,244,255,0.25)] text-primary shadow-[0_0_15px_rgba(45,244,255,0.1)] no-underline mb-4 cursor-pointer"
                   >
                     <ExternalLink size={13} />
                     <span>Open Router Admin Panel</span>
@@ -381,7 +381,7 @@ export default function TopologyPage() {
                 {/* Connected Clients Sub-list */}
                 {connectedClients.length > 0 && (
                   <div className="pt-3 border-t border-[rgba(255,255,255,0.06)]">
-                    <p className="text-[10px] font-bold text-[#71717a] uppercase tracking-wider mb-2">
+                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">
                       Connected Clients ({connectedClients.length})
                     </p>
                     <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
@@ -390,8 +390,8 @@ export default function TopologyPage() {
                           key={c.mac}
                           className="flex items-center justify-between p-2 rounded-lg bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.04)] text-xs"
                         >
-                          <span className="font-mono text-[#fafafa] text-[11px]">{c.ip}</span>
-                          <span className="text-[#71717a] text-[11px] truncate max-w-[120px]">
+                          <span className="font-mono text-foreground text-[11px]">{c.ip}</span>
+                          <span className="text-muted-foreground text-[11px] truncate max-w-[120px]">
                             {c.vendor || c.hostname || 'Device'}
                           </span>
                         </div>

@@ -482,14 +482,14 @@ export function TopologyGraph({
         <button
           onClick={() => handleZoomBy(1.2)}
           title="Zoom In"
-          className="p-2 text-[#a1a1aa] hover:text-[#2df4ff] bg-transparent border-none rounded-lg cursor-pointer flex items-center transition-colors"
+          className="p-2 text-[#a1a1aa] hover:text-primary bg-transparent border-none rounded-lg cursor-pointer flex items-center transition-colors"
         >
           <ZoomIn size={16} />
         </button>
         <button
           onClick={() => handleZoomBy(0.8)}
           title="Zoom Out"
-          className="p-2 text-[#a1a1aa] hover:text-[#2df4ff] bg-transparent border-none rounded-lg cursor-pointer flex items-center transition-colors"
+          className="p-2 text-[#a1a1aa] hover:text-primary bg-transparent border-none rounded-lg cursor-pointer flex items-center transition-colors"
         >
           <ZoomOut size={16} />
         </button>

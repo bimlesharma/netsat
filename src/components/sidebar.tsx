@@ -32,6 +32,7 @@ export function Sidebar() {
 
   // Close mobile drawer on route change
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMobileOpen(false);
   }, [pathname]);
 
@@ -53,7 +54,7 @@ export function Sidebar() {
       <div className="p-6 pb-5 border-b border-[rgba(255,255,255,0.06)] flex items-center justify-between">
         <Link href="/" className="flex items-center gap-3 no-underline group">
           <div className="relative">
-            <div className="p-2 rounded-xl bg-[rgba(45,244,255,0.1)] border border-[rgba(45,244,255,0.25)] text-[#2df4ff] shadow-[0_0_15px_rgba(45,244,255,0.3)] transition-transform duration-200 group-hover:scale-105">
+            <div className="p-2 rounded-xl bg-[rgba(45,244,255,0.1)] border border-[rgba(45,244,255,0.25)] text-primary shadow-[0_0_15px_rgba(45,244,255,0.3)] transition-transform duration-200 group-hover:scale-105">
               <Wifi size={20} />
             </div>
             <span className="pulse-green absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#10b981] block" />
@@ -62,7 +63,7 @@ export function Sidebar() {
             <span className="text-xl font-black tracking-tight gradient-text-cyan block">
               netsat
             </span>
-            <span className="text-[10.5px] text-[#71717a] font-medium tracking-wider uppercase block">
+            <span className="text-[10.5px] text-muted-foreground font-medium tracking-wider uppercase block">
               Network Monitor
             </span>
           </div>
@@ -71,7 +72,7 @@ export function Sidebar() {
         {/* Close Button on Mobile */}
         <button
           onClick={() => setMobileOpen(false)}
-          className="md:hidden p-2 rounded-lg text-[#71717a] hover:text-[#fafafa] hover:bg-[rgba(255,255,255,0.05)] transition-colors"
+          className="md:hidden p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-[rgba(255,255,255,0.05)] transition-colors"
           aria-label="Close Navigation"
         >
           <X size={18} />
@@ -91,13 +92,13 @@ export function Sidebar() {
               href={href}
               className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 no-underline ${
                 isActive
-                  ? 'bg-[rgba(45,244,255,0.12)] text-[#fafafa] border border-[rgba(45,244,255,0.25)] shadow-[0_0_15px_rgba(45,244,255,0.1)]'
+                  ? 'bg-[rgba(45,244,255,0.12)] text-foreground border border-[rgba(45,244,255,0.25)] shadow-[0_0_15px_rgba(45,244,255,0.1)]'
                   : 'text-[#82828e] hover:text-[#f4f4f5] hover:bg-[rgba(255,255,255,0.04)] border border-transparent'
               }`}
             >
               <Icon
                 size={17}
-                className={isActive ? 'text-[#2df4ff]' : 'text-[#71717a]'}
+                className={isActive ? 'text-primary' : 'text-muted-foreground'}
               />
               <span className="flex-1">{label}</span>
               {isActive && (
@@ -111,10 +112,10 @@ export function Sidebar() {
       {/* Footer System Status */}
       <div className="p-4 mx-3 mb-4 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
         <div className="flex items-center gap-2 mb-1">
-          <ShieldCheck size={14} className="text-[#10b981]" />
-          <span className="text-xs font-semibold text-[#fafafa]">LAN Agent Active</span>
+          <ShieldCheck size={14} className="text-emerald-500" />
+          <span className="text-xs font-semibold text-foreground">LAN Agent Active</span>
         </div>
-        <p className="text-[10.5px] text-[#71717a] leading-tight">
+        <p className="text-[10.5px] text-muted-foreground leading-tight">
           Polling 4 AP nodes · 30s cycle
         </p>
       </div>
@@ -126,7 +127,7 @@ export function Sidebar() {
       {/* Mobile Top App Bar */}
       <div className="md:hidden sticky top-0 z-40 flex items-center justify-between px-4 py-3 bg-[#0b0b0e]/90 backdrop-blur-xl border-b border-[rgba(255,255,255,0.06)]">
         <Link href="/" className="flex items-center gap-2.5 no-underline">
-          <div className="p-1.5 rounded-lg bg-[rgba(45,244,255,0.1)] border border-[rgba(45,244,255,0.2)] text-[#2df4ff]">
+          <div className="p-1.5 rounded-lg bg-[rgba(45,244,255,0.1)] border border-[rgba(45,244,255,0.2)] text-primary">
             <Wifi size={18} />
           </div>
           <span className="text-lg font-black gradient-text-cyan">netsat</span>
@@ -134,7 +135,7 @@ export function Sidebar() {
 
         <button
           onClick={() => setMobileOpen(true)}
-          className="p-2 rounded-xl bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] text-[#fafafa] hover:bg-[rgba(255,255,255,0.08)] transition-all"
+          className="p-2 rounded-xl bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] text-foreground hover:bg-[rgba(255,255,255,0.08)] transition-all"
           aria-label="Open Navigation Menu"
         >
           <Menu size={18} />

@@ -79,7 +79,7 @@ function CustomTooltip({
               <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
               <span className="text-[#d4d4d8]">{p.name}:</span>
             </div>
-            <span className="font-bold text-[#fafafa] font-mono">
+            <span className="font-bold text-foreground font-mono">
               {p.value != null ? `${p.value.toFixed(1)} Mbps` : '—'}
             </span>
           </div>
@@ -123,7 +123,7 @@ export default function SpeedPage() {
   }, [timeRange]);
 
   useEffect(() => {
-    setLoading(true);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchResults();
   }, [fetchResults]);
 
@@ -279,7 +279,7 @@ export default function SpeedPage() {
         <button
           onClick={triggerSpeedTest}
           disabled={running}
-          className="btn-interactive flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-[rgba(45,244,255,0.12)] hover:bg-[rgba(45,244,255,0.2)] border border-[rgba(45,244,255,0.3)] text-[#2df4ff] shadow-[0_0_15px_rgba(45,244,255,0.15)] cursor-pointer disabled:opacity-50"
+          className="btn-interactive flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-[rgba(45,244,255,0.12)] hover:bg-[rgba(45,244,255,0.2)] border border-[rgba(45,244,255,0.3)] text-primary shadow-[0_0_15px_rgba(45,244,255,0.15)] cursor-pointer disabled:opacity-50"
         >
           <Gauge size={14} className={running ? 'animate-spin' : ''} />
           <span>{running ? 'Running Live Test…' : 'Run Test Now'}</span>
@@ -291,18 +291,18 @@ export default function SpeedPage() {
         <div className="gradient-border-box p-5 sm:p-7 mb-6 animate-in fade-in zoom-in-95 duration-200">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 pb-4 border-b border-[rgba(255,255,255,0.08)]">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-[rgba(45,244,255,0.15)] border border-[rgba(45,244,255,0.3)] text-[#2df4ff] shadow-[0_0_20px_rgba(45,244,255,0.3)]">
+              <div className="p-2.5 rounded-xl bg-[rgba(45,244,255,0.15)] border border-[rgba(45,244,255,0.3)] text-primary shadow-[0_0_20px_rgba(45,244,255,0.3)]">
                 <Radio size={20} className="animate-pulse" />
               </div>
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 className="text-base font-extrabold text-[#fafafa]">
+                  <h3 className="text-base font-extrabold text-foreground">
                     Live Speedtest in Progress
                   </h3>
                   <span className="w-2.5 h-2.5 rounded-full bg-[#10b981] pulse-green" />
                 </div>
                 <p className="text-xs text-[#a1a1aa] mt-0.5">
-                  ISP: <span className="text-[#2df4ff] font-semibold">{live.isp || 'UV Fiber'}</span> · Server: <span className="text-[#fafafa] font-semibold">{live.serverName}</span> {live.serverLocation && `(${live.serverLocation})`}
+                  ISP: <span className="text-primary font-semibold">{live.isp || 'UV Fiber'}</span> · Server: <span className="text-foreground font-semibold">{live.serverName}</span> {live.serverLocation && `(${live.serverLocation})`}
                 </p>
               </div>
             </div>
@@ -330,13 +330,13 @@ export default function SpeedPage() {
               }`}
             >
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10.5px] font-bold text-[#71717a] uppercase tracking-wider">Download</span>
-                <ArrowDown size={15} className={live.phase === 'download' ? 'text-[#2df4ff] animate-bounce' : 'text-[#71717a]'} />
+                <span className="text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">Download</span>
+                <ArrowDown size={15} className={live.phase === 'download' ? 'text-primary animate-bounce' : 'text-muted-foreground'} />
               </div>
-              <p className="text-3xl sm:text-4xl font-black tracking-tight text-[#2df4ff]">
+              <p className="text-3xl sm:text-4xl font-black tracking-tight text-primary">
                 {live.liveDownloadMbps > 0 ? live.liveDownloadMbps.toFixed(1) : '—'}
               </p>
-              <p className="text-[11px] text-[#71717a] mt-1 font-mono">Mbps</p>
+              <p className="text-[11px] text-muted-foreground mt-1 font-mono">Mbps</p>
             </div>
 
             {/* Live Upload */}
@@ -348,37 +348,37 @@ export default function SpeedPage() {
               }`}
             >
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10.5px] font-bold text-[#71717a] uppercase tracking-wider">Upload</span>
-                <ArrowUp size={15} className={live.phase === 'upload' ? 'text-[#c084fc] animate-bounce' : 'text-[#71717a]'} />
+                <span className="text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">Upload</span>
+                <ArrowUp size={15} className={live.phase === 'upload' ? 'text-[#c084fc] animate-bounce' : 'text-muted-foreground'} />
               </div>
               <p className="text-3xl sm:text-4xl font-black tracking-tight text-[#c084fc]">
                 {live.liveUploadMbps > 0 ? live.liveUploadMbps.toFixed(1) : '—'}
               </p>
-              <p className="text-[11px] text-[#71717a] mt-1 font-mono">Mbps</p>
+              <p className="text-[11px] text-muted-foreground mt-1 font-mono">Mbps</p>
             </div>
 
             {/* Live Ping */}
             <div className="p-4 rounded-xl bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10.5px] font-bold text-[#71717a] uppercase tracking-wider">Ping</span>
-                <Activity size={15} className="text-[#10b981]" />
+                <span className="text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">Ping</span>
+                <Activity size={15} className="text-emerald-500" />
               </div>
-              <p className="text-3xl sm:text-4xl font-black tracking-tight text-[#10b981]">
+              <p className="text-3xl sm:text-4xl font-black tracking-tight text-emerald-500">
                 {live.livePingMs > 0 ? live.livePingMs.toFixed(1) : '—'}
               </p>
-              <p className="text-[11px] text-[#71717a] mt-1 font-mono">ms</p>
+              <p className="text-[11px] text-muted-foreground mt-1 font-mono">ms</p>
             </div>
 
             {/* Live Jitter */}
             <div className="p-4 rounded-xl bg-[rgba(0,0,0,0.3)] border border-[rgba(255,255,255,0.05)]">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10.5px] font-bold text-[#71717a] uppercase tracking-wider">Jitter</span>
-                <Zap size={15} className="text-[#f59e0b]" />
+                <span className="text-[10.5px] font-bold text-muted-foreground uppercase tracking-wider">Jitter</span>
+                <Zap size={15} className="text-amber-500" />
               </div>
-              <p className="text-3xl sm:text-4xl font-black tracking-tight text-[#f59e0b]">
+              <p className="text-3xl sm:text-4xl font-black tracking-tight text-amber-500">
                 {live.liveJitterMs > 0 ? live.liveJitterMs.toFixed(1) : '—'}
               </p>
-              <p className="text-[11px] text-[#71717a] mt-1 font-mono">ms</p>
+              <p className="text-[11px] text-muted-foreground mt-1 font-mono">ms</p>
             </div>
           </div>
 
@@ -421,7 +421,7 @@ export default function SpeedPage() {
           {latest && !running && (
             <div className="gradient-border-box p-5 sm:p-6 mb-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-                <p className="text-[11px] font-bold text-[#71717a] uppercase tracking-wider">
+                <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
                   Latest Test — {formatDistanceIST(latest.timestamp)} · via {latest.server_name}
                 </p>
                 <Badge variant="cyan">Ookla CLI Verified</Badge>
@@ -438,9 +438,9 @@ export default function SpeedPage() {
                     <div className="flex justify-center mb-2">
                       <Icon size={16} style={{ color }} />
                     </div>
-                    <p className="text-[10.5px] font-semibold text-[#71717a] uppercase tracking-wider mb-0.5">{label}</p>
+                    <p className="text-[10.5px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">{label}</p>
                     <p className="text-2xl sm:text-3xl font-black tracking-tight" style={{ color }}>{value}</p>
-                    <p className="text-[11px] text-[#71717a]">{unit}</p>
+                    <p className="text-[11px] text-muted-foreground">{unit}</p>
                   </div>
                 ))}
               </div>
@@ -476,8 +476,8 @@ export default function SpeedPage() {
           <div className="glass-card p-4 sm:p-6 mb-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
               <div>
-                <h2 className="text-base font-bold text-[#fafafa]">Speed Telemetry Over Time</h2>
-                <p className="text-xs text-[#71717a] mt-0.5">Download & upload bandwidth trends in IST</p>
+                <h2 className="text-base font-bold text-foreground">Speed Telemetry Over Time</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">Download & upload bandwidth trends in IST</p>
               </div>
 
               {/* Time Range Selector */}
@@ -485,11 +485,16 @@ export default function SpeedPage() {
                 {(['24h', '7d', '30d'] as TimeRange[]).map(r => (
                   <button
                     key={r}
-                    onClick={() => setTimeRange(r)}
+                    onClick={() => {
+                      if (timeRange !== r) {
+                        setLoading(true);
+                        setTimeRange(r);
+                      }
+                    }}
                     className={`btn-interactive px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
                       timeRange === r
-                        ? 'bg-[rgba(45,244,255,0.15)] text-[#2df4ff]'
-                        : 'text-[#71717a] hover:text-[#fafafa]'
+                        ? 'bg-[rgba(45,244,255,0.15)] text-primary'
+                        : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     {r}
@@ -499,7 +504,7 @@ export default function SpeedPage() {
             </div>
 
             {chartData.length === 0 ? (
-              <div className="text-center py-16 text-xs text-[#71717a]">
+              <div className="text-center py-16 text-xs text-muted-foreground">
                 <Server size={28} className="text-[#3f3f46] mx-auto mb-2" />
                 No speed test data in this range. Click &quot;Run Test Now&quot; to perform an on-demand test.
               </div>
@@ -534,14 +539,14 @@ export default function SpeedPage() {
           {results.length > 0 && (
             <div className="glass-card overflow-hidden">
               <div className="p-4 border-b border-[rgba(255,255,255,0.06)]">
-                <h3 className="text-sm font-bold text-[#fafafa]">Speed Test Logs ({results.length})</h3>
+                <h3 className="text-sm font-bold text-foreground">Speed Test Logs ({results.length})</h3>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse min-w-[650px]">
                   <thead>
                     <tr className="border-b border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.01)]">
                       {['Time (IST)', 'Download', 'Upload', 'Ping', 'Jitter', 'Server'].map(h => (
-                        <th key={h} className="px-4 py-3.5 text-[11px] font-bold text-[#71717a] uppercase tracking-wider">
+                        <th key={h} className="px-4 py-3.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
                           {h}
                         </th>
                       ))}
@@ -559,9 +564,9 @@ export default function SpeedPage() {
                         <td className="px-4 py-3.5 font-bold text-sm font-mono" style={{ color: speedColor(r.upload_mbps) }}>
                           ↑ {r.upload_mbps.toFixed(1)} Mbps
                         </td>
-                        <td className="px-4 py-3.5 text-xs text-[#fafafa] font-mono">{r.ping_ms.toFixed(1)}ms</td>
-                        <td className="px-4 py-3.5 text-xs text-[#71717a] font-mono">{r.jitter_ms.toFixed(1)}ms</td>
-                        <td className="px-4 py-3.5 text-xs text-[#71717a]">{r.server_name}</td>
+                        <td className="px-4 py-3.5 text-xs text-foreground font-mono">{r.ping_ms.toFixed(1)}ms</td>
+                        <td className="px-4 py-3.5 text-xs text-muted-foreground font-mono">{r.jitter_ms.toFixed(1)}ms</td>
+                        <td className="px-4 py-3.5 text-xs text-muted-foreground">{r.server_name}</td>
                       </tr>
                     ))}
                   </tbody>

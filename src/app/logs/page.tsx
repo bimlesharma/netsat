@@ -91,6 +91,7 @@ export default function LogsPage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchData();
     const iv = setInterval(fetchData, 30_000);
     return () => clearInterval(iv);
@@ -113,7 +114,7 @@ export default function LogsPage() {
         {outages.length > 0 && (
           <button
             onClick={() => exportCSV(filtered)}
-            className="btn-interactive flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[rgba(45,244,255,0.1)] hover:bg-[rgba(45,244,255,0.18)] border border-[rgba(45,244,255,0.25)] text-[#2df4ff] cursor-pointer"
+            className="btn-interactive flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[rgba(45,244,255,0.1)] hover:bg-[rgba(45,244,255,0.18)] border border-[rgba(45,244,255,0.25)] text-primary cursor-pointer"
           >
             <Download size={13} /> Export CSV
           </button>
@@ -163,23 +164,23 @@ export default function LogsPage() {
           {/* Active Outage Warning Banner */}
           {active.length > 0 && (
             <div className="p-4 rounded-xl mb-6 bg-[rgba(244,63,94,0.1)] border border-[rgba(244,63,94,0.3)] flex items-center gap-3">
-              <AlertCircle size={18} className="text-[#f43f5e] shrink-0" />
+              <AlertCircle size={18} className="text-rose-500 shrink-0" />
               <p className="text-xs sm:text-sm text-[#fda4af] font-semibold">
                 {active.length} router{active.length > 1 ? 's' : ''} currently unreachable:{' '}
-                <span className="font-bold text-[#fafafa]">{active.map(o => o.router_label).join(', ')}</span>
+                <span className="font-bold text-foreground">{active.map(o => o.router_label).join(', ')}</span>
               </p>
             </div>
           )}
 
           {/* Router Filter Chips */}
           <div className="flex items-center gap-2 mb-4 overflow-x-auto pb-1">
-            <Filter size={13} className="text-[#71717a] shrink-0" />
+            <Filter size={13} className="text-muted-foreground shrink-0" />
             <button
               onClick={() => setFilterRouter('all')}
               className={`btn-interactive px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 cursor-pointer ${
                 filterRouter === 'all'
-                  ? 'bg-[rgba(45,244,255,0.15)] text-[#2df4ff]'
-                  : 'bg-[rgba(255,255,255,0.03)] text-[#71717a] hover:text-[#fafafa]'
+                  ? 'bg-[rgba(45,244,255,0.15)] text-primary'
+                  : 'bg-[rgba(255,255,255,0.03)] text-muted-foreground hover:text-foreground'
               }`}
             >
               All Routers
@@ -190,8 +191,8 @@ export default function LogsPage() {
                 onClick={() => setFilterRouter(r.id)}
                 className={`btn-interactive px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 cursor-pointer ${
                   filterRouter === r.id
-                    ? 'bg-[rgba(45,244,255,0.15)] text-[#2df4ff]'
-                    : 'bg-[rgba(255,255,255,0.03)] text-[#71717a] hover:text-[#fafafa]'
+                    ? 'bg-[rgba(45,244,255,0.15)] text-primary'
+                    : 'bg-[rgba(255,255,255,0.03)] text-muted-foreground hover:text-foreground'
                 }`}
               >
                 {r.label.split(' ')[0]} ({r.ip.split('.').slice(2).join('.')})
@@ -203,9 +204,9 @@ export default function LogsPage() {
           <div className="glass-card overflow-hidden">
             {filtered.length === 0 ? (
               <div className="text-center py-16 px-4">
-                <CheckCircle2 size={36} className="text-[#10b981] opacity-60 mx-auto mb-3" />
-                <h3 className="text-sm font-bold text-[#fafafa] mb-1">Zero Outages Recorded</h3>
-                <p className="text-xs text-[#71717a]">
+                <CheckCircle2 size={36} className="text-emerald-500 opacity-60 mx-auto mb-3" />
+                <h3 className="text-sm font-bold text-foreground mb-1">Zero Outages Recorded</h3>
+                <p className="text-xs text-muted-foreground">
                   {outages.length === 0
                     ? 'Your network is rock solid! No connectivity drops recorded.'
                     : 'No outages logged for the selected router.'}
@@ -246,7 +247,7 @@ export default function LogsPage() {
                           <Badge variant={isActive ? 'offline' : 'neutral'} dot={isActive}>
                             {isActive ? 'Ongoing Outage' : 'Resolved'}
                           </Badge>
-                          <span className="text-xs text-[#71717a] font-mono flex items-center gap-1">
+                          <span className="text-xs text-muted-foreground font-mono flex items-center gap-1">
                             <Clock size={11} /> {formatDur(outage.duration_seconds)}
                           </span>
                         </div>
@@ -274,7 +275,7 @@ export default function LogsPage() {
                             <p className="text-[10px] font-semibold text-[#52525b] uppercase tracking-wider">
                               Router IP
                             </p>
-                            <p className="text-[#71717a] font-mono mt-0.5">{outage.router_ip}</p>
+                            <p className="text-muted-foreground font-mono mt-0.5">{outage.router_ip}</p>
                           </div>
                         </div>
                       </div>

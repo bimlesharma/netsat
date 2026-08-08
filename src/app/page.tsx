@@ -70,10 +70,10 @@ function RouterCard({ router, color }: { router: Router; color: string }) {
         {/* Card Header */}
         <div className="flex items-start justify-between gap-2 mb-3">
           <div className="min-w-0">
-            <span className="font-mono text-xs text-[#71717a] font-medium block">
+            <span className="font-mono text-xs text-muted-foreground font-medium block">
               {router.ip}
             </span>
-            <h3 className="text-sm font-bold text-[#fafafa] truncate mt-0.5" title={router.label}>
+            <h3 className="text-sm font-bold text-foreground truncate mt-0.5" title={router.label}>
               {router.label}
             </h3>
           </div>
@@ -91,14 +91,14 @@ function RouterCard({ router, color }: { router: Router; color: string }) {
             >
               {online ? `${Math.round(router.latency_ms)}` : '—'}
             </span>
-            {online && <span className="text-xs font-semibold text-[#71717a]">ms latency</span>}
+            {online && <span className="text-xs font-semibold text-muted-foreground">ms latency</span>}
           </div>
         </div>
 
         {/* Stats Grid */}
         <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
           <div>
-            <p className="text-[10px] font-semibold text-[#71717a] uppercase tracking-wider">
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
               24H Uptime
             </p>
             <p
@@ -111,10 +111,10 @@ function RouterCard({ router, color }: { router: Router; color: string }) {
             </p>
           </div>
           <div>
-            <p className="text-[10px] font-semibold text-[#71717a] uppercase tracking-wider">
+            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">
               Health
             </p>
-            <p className="text-sm font-bold text-[#fafafa] mt-0.5">
+            <p className="text-sm font-bold text-foreground mt-0.5">
               {online ? 'Optimal' : 'Unreachable'}
             </p>
           </div>
@@ -122,7 +122,7 @@ function RouterCard({ router, color }: { router: Router; color: string }) {
       </div>
 
       {/* Footer Last Seen */}
-      <div className="mt-4 pt-3 border-t border-[rgba(255,255,255,0.05)] flex items-center justify-between text-[11px] text-[#71717a]">
+      <div className="mt-4 pt-3 border-t border-[rgba(255,255,255,0.05)] flex items-center justify-between text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1.5 truncate">
           <Clock size={11} className="shrink-0" />
           {router.last_seen ? formatDistanceIST(router.last_seen) : 'Never'}
@@ -131,7 +131,7 @@ function RouterCard({ router, color }: { router: Router; color: string }) {
           href={`http://${router.ip}`}
           target="_blank"
           rel="noreferrer"
-          className="text-[#2df4ff] hover:underline font-medium text-[11px] shrink-0"
+          className="text-primary hover:underline font-medium text-[11px] shrink-0"
         >
           Admin &rarr;
         </a>
@@ -165,7 +165,7 @@ function CustomTooltip({
               />
               <span className="text-[#d4d4d8]">{p.name}:</span>
             </div>
-            <span className="font-bold text-[#fafafa] font-mono">
+            <span className="font-bold text-foreground font-mono">
               {p.value != null ? `${p.value}ms` : '—'}
             </span>
           </div>
@@ -245,7 +245,7 @@ export default function OverviewPage() {
   }, [timeRange]);
 
   useEffect(() => {
-    setLoading(true);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchAll();
     const iv = setInterval(fetchAll, 30_000);
     return () => clearInterval(iv);
@@ -318,8 +318,8 @@ export default function OverviewPage() {
           {/* Router Grid */}
           <div className="mb-8">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-base font-bold text-[#fafafa]">Access Points & Routers</h2>
-              <span className="text-xs text-[#71717a]">4 Monitored Nodes</span>
+              <h2 className="text-base font-bold text-foreground">Access Points & Routers</h2>
+              <span className="text-xs text-muted-foreground">4 Monitored Nodes</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               {routers.map((router, i) => (
@@ -336,8 +336,8 @@ export default function OverviewPage() {
           <div className="glass-card p-4 sm:p-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
               <div>
-                <h2 className="text-base font-bold text-[#fafafa]">Latency History</h2>
-                <p className="text-xs text-[#71717a] mt-0.5">
+                <h2 className="text-base font-bold text-foreground">Latency History</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
                   ICMP ping response time per router (in IST)
                 </p>
               </div>
@@ -350,8 +350,8 @@ export default function OverviewPage() {
                     onClick={() => setTimeRange(r)}
                     className={`btn-interactive px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
                       timeRange === r
-                        ? 'bg-[rgba(45,244,255,0.15)] text-[#2df4ff] shadow-sm'
-                        : 'text-[#71717a] hover:text-[#fafafa]'
+                        ? 'bg-[rgba(45,244,255,0.15)] text-primary shadow-sm'
+                        : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     {r}
@@ -361,7 +361,7 @@ export default function OverviewPage() {
             </div>
 
             {chartData.length === 0 ? (
-              <div className="text-center py-16 text-xs text-[#71717a]">
+              <div className="text-center py-16 text-xs text-muted-foreground">
                 Accumulating latency telemetry... Data will appear shortly.
               </div>
             ) : (

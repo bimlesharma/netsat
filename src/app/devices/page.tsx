@@ -66,6 +66,7 @@ export default function DevicesPage() {
   };
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchDevices();
     const iv = setInterval(fetchDevices, 30_000);
     return () => clearInterval(iv);
@@ -157,19 +158,19 @@ export default function DevicesPage() {
             <div className="relative flex-1 max-w-md">
               <Search
                 size={14}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#71717a] pointer-events-none"
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
               />
               <input
                 type="text"
                 placeholder="Search by IP, MAC, Vendor, Hostname..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
-                className="w-full pl-9 pr-4 py-2 bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.06)] focus:bg-[rgba(255,255,255,0.07)] border border-[rgba(255,255,255,0.08)] focus:border-[rgba(45,244,255,0.3)] rounded-xl text-sm text-[#fafafa] placeholder-[#71717a] outline-none transition-all"
+                className="w-full pl-9 pr-4 py-2 bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.06)] focus:bg-[rgba(255,255,255,0.07)] border border-[rgba(255,255,255,0.08)] focus:border-[rgba(45,244,255,0.3)] rounded-xl text-sm text-foreground placeholder-[#71717a] outline-none transition-all"
               />
             </div>
 
             <div className="flex items-center gap-1.5 self-start sm:self-auto bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.07)] p-1 rounded-xl">
-              <span className="text-[11px] font-semibold text-[#71717a] px-2 uppercase tracking-wider hidden sm:inline">
+              <span className="text-[11px] font-semibold text-muted-foreground px-2 uppercase tracking-wider hidden sm:inline">
                 Sort:
               </span>
               {(['last_seen', 'ip', 'mac'] as const).map(s => (
@@ -178,8 +179,8 @@ export default function DevicesPage() {
                   onClick={() => setSortBy(s)}
                   className={`btn-interactive px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
                     sortBy === s
-                      ? 'bg-[rgba(45,244,255,0.15)] text-[#2df4ff]'
-                      : 'text-[#71717a] hover:text-[#fafafa]'
+                      ? 'bg-[rgba(45,244,255,0.15)] text-primary'
+                      : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
                   {s === 'last_seen' ? 'Last Seen' : s.toUpperCase()}
@@ -193,15 +194,15 @@ export default function DevicesPage() {
           {/* Active Devices Table */}
           <div className="glass-card overflow-hidden mb-8">
             <div className="px-5 py-4 border-b border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.01)] flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#fafafa] flex items-center gap-2">
-                <Wifi size={16} className="text-[#10b981]" />
+              <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                <Wifi size={16} className="text-emerald-500" />
                 Active Devices ({activeFiltered.length})
               </h2>
             </div>
             {activeFiltered.length === 0 ? (
               <div className="text-center py-16 px-4">
                 <Cpu size={32} className="text-[#3f3f46] mx-auto mb-3" />
-                <p className="text-sm text-[#71717a]">
+                <p className="text-sm text-muted-foreground">
                   {search ? 'No active devices match your search query' : 'No active devices discovered.'}
                 </p>
               </div>
@@ -213,7 +214,7 @@ export default function DevicesPage() {
                       {['Status', 'IP Address', 'MAC Address', 'Vendor / Hostname', 'Connected AP', 'Last Seen'].map(h => (
                         <th
                           key={h}
-                          className="px-4 py-3.5 text-[11px] font-bold text-[#71717a] uppercase tracking-wider"
+                          className="px-4 py-3.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider"
                         >
                           {h}
                         </th>
@@ -238,23 +239,23 @@ export default function DevicesPage() {
                             </div>
                           </td>
                           <td className="px-4 py-3.5">
-                            <span className="text-sm font-mono text-[#fafafa] bg-[rgba(255,255,255,0.06)] px-2 py-1 rounded-md">
+                            <span className="text-sm font-mono text-foreground bg-[rgba(255,255,255,0.06)] px-2 py-1 rounded-md">
                               {device.ip}
                             </span>
                           </td>
                           <td className="px-4 py-3.5">
-                            <span className="text-xs font-mono text-[#71717a] tracking-wider uppercase">
+                            <span className="text-xs font-mono text-muted-foreground tracking-wider uppercase">
                               {device.mac}
                             </span>
                           </td>
                           <td className="px-4 py-3.5 max-w-[200px]">
                             <div className="flex flex-col">
                               {device.vendor && (
-                                <span className="text-[11px] text-[#71717a] truncate mb-0.5">
+                                <span className="text-[11px] text-muted-foreground truncate mb-0.5">
                                   {device.vendor}
                                 </span>
                               )}
-                              <span className="text-sm font-medium text-[#fafafa] truncate">
+                              <span className="text-sm font-medium text-foreground truncate">
                                 {device.hostname || device.label || 'Unknown Device'}
                               </span>
                             </div>
@@ -277,20 +278,20 @@ export default function DevicesPage() {
                                   console.error('Failed to assign AP', err);
                                 }
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-[rgba(45,244,255,0.08)] hover:bg-[rgba(45,244,255,0.15)] border border-[rgba(45,244,255,0.2)] text-xs text-[#2df4ff] font-semibold outline-none cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg bg-[rgba(45,244,255,0.08)] hover:bg-[rgba(45,244,255,0.15)] border border-[rgba(45,244,255,0.2)] text-xs text-primary font-semibold outline-none cursor-pointer"
                             >
-                              <option value="" className="bg-[#121216] text-[#71717a]">
+                              <option value="" className="bg-card text-muted-foreground">
                                 Auto (Unassigned)
                               </option>
                               {routers.map(r => (
-                                <option key={r.id} value={r.label} className="bg-[#121216] text-[#fafafa]">
+                                <option key={r.id} value={r.label} className="bg-card text-foreground">
                                   {r.label} ({r.ip})
                                 </option>
                               ))}
                             </select>
                           </td>
                           <td className="px-4 py-3.5">
-                            <span className="text-sm text-[#fafafa]">
+                            <span className="text-sm text-foreground">
                               {formatDistanceIST(device.last_seen)}
                             </span>
                           </td>
@@ -308,8 +309,8 @@ export default function DevicesPage() {
             {/* Idle Devices */}
             <div className="glass-card overflow-hidden">
               <div className="px-5 py-4 border-b border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.01)] flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-[#fafafa] flex items-center gap-2">
-                  <Clock size={16} className="text-[#71717a]" />
+                <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  <Clock size={16} className="text-muted-foreground" />
                   Idle Devices ({idleFiltered.length})
                 </h2>
               </div>
@@ -318,28 +319,28 @@ export default function DevicesPage() {
                   <tbody className="divide-y divide-[rgba(255,255,255,0.04)]">
                     {idleFiltered.length === 0 ? (
                       <tr>
-                        <td className="text-center py-8 text-[#71717a] text-sm">No idle devices</td>
+                        <td className="text-center py-8 text-muted-foreground text-sm">No idle devices</td>
                       </tr>
                     ) : (
                       idleFiltered.map((device, i) => (
                         <tr key={device.mac + i} className="hover:bg-[rgba(255,255,255,0.02)]">
                           <td className="px-4 py-3 max-w-[150px]">
                             <div className="flex flex-col">
-                              <span className="text-[11px] text-[#71717a] truncate mb-0.5">
+                              <span className="text-[11px] text-muted-foreground truncate mb-0.5">
                                 {device.vendor || 'Unknown Vendor'}
                               </span>
-                              <span className="text-sm font-medium text-[#fafafa] truncate">
+                              <span className="text-sm font-medium text-foreground truncate">
                                 {device.hostname || device.label || device.ip}
                               </span>
                             </div>
                           </td>
                           <td className="px-4 py-3">
-                            <span className="text-[11px] font-mono text-[#71717a] tracking-wider uppercase block">
+                            <span className="text-[11px] font-mono text-muted-foreground tracking-wider uppercase block">
                               {device.mac}
                             </span>
                           </td>
                           <td className="px-4 py-3 text-right">
-                            <span className="text-xs text-[#71717a]">
+                            <span className="text-xs text-muted-foreground">
                               {formatDistanceIST(device.last_seen)}
                             </span>
                           </td>
@@ -354,30 +355,30 @@ export default function DevicesPage() {
             {/* IP Connection History */}
             <div className="glass-card overflow-hidden">
               <div className="px-5 py-4 border-b border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.01)] flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-[#fafafa] flex items-center gap-2">
-                  <Server size={16} className="text-[#2df4ff]" />
+                <h2 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                  <Server size={16} className="text-primary" />
                   MAC-IP Lease History
                 </h2>
               </div>
               <div className="overflow-x-auto max-h-[400px] custom-scrollbar">
                 <table className="w-full text-left border-collapse">
-                  <thead className="sticky top-0 bg-[#09090b] z-10">
+                  <thead className="sticky top-0 bg-background z-10">
                     <tr className="border-b border-[rgba(255,255,255,0.06)]">
-                      <th className="px-4 py-2 text-[10px] font-bold text-[#71717a] uppercase tracking-wider">Time</th>
-                      <th className="px-4 py-2 text-[10px] font-bold text-[#71717a] uppercase tracking-wider">Device</th>
-                      <th className="px-4 py-2 text-[10px] font-bold text-[#71717a] uppercase tracking-wider">IP Address</th>
-                      <th className="px-4 py-2 text-[10px] font-bold text-[#71717a] uppercase tracking-wider">MAC</th>
+                      <th className="px-4 py-2 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Time</th>
+                      <th className="px-4 py-2 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">Device</th>
+                      <th className="px-4 py-2 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">IP Address</th>
+                      <th className="px-4 py-2 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">MAC</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[rgba(255,255,255,0.04)]">
                     {history.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="text-center py-8 text-[#71717a] text-sm">No IP history recorded</td>
+                        <td colSpan={4} className="text-center py-8 text-muted-foreground text-sm">No IP history recorded</td>
                       </tr>
                     ) : (
                       history.map((h, i) => (
                         <tr key={i} className="hover:bg-[rgba(255,255,255,0.02)]">
-                          <td className="px-4 py-2.5 text-[11px] text-[#71717a]">
+                          <td className="px-4 py-2.5 text-[11px] text-muted-foreground">
                             {new Date(parseUtcDate(h.timestamp).getTime() - 5.5 * 60 * 60 * 1000).toLocaleString('en-US', {
                               month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
                             })}
@@ -385,22 +386,22 @@ export default function DevicesPage() {
                           <td className="px-4 py-2.5 max-w-[120px]">
                             <div className="flex flex-col">
                               {h.vendor && (
-                                <span className="text-[10px] text-[#71717a] truncate mb-0.5">
+                                <span className="text-[10px] text-muted-foreground truncate mb-0.5">
                                   {h.vendor}
                                 </span>
                               )}
-                              <span className="text-[11px] font-medium text-[#fafafa] truncate">
+                              <span className="text-[11px] font-medium text-foreground truncate">
                                 {h.hostname || h.ip}
                               </span>
                             </div>
                           </td>
                           <td className="px-4 py-2.5">
-                            <span className="text-xs font-mono text-[#2df4ff] bg-[rgba(45,244,255,0.05)] px-1.5 py-0.5 rounded">
+                            <span className="text-xs font-mono text-primary bg-[rgba(45,244,255,0.05)] px-1.5 py-0.5 rounded">
                               {h.ip}
                             </span>
                           </td>
                           <td className="px-4 py-2.5">
-                            <span className="text-[10px] font-mono text-[#71717a] uppercase">
+                            <span className="text-[10px] font-mono text-muted-foreground uppercase">
                               {h.mac}
                             </span>
                           </td>
