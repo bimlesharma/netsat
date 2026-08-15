@@ -41,16 +41,88 @@ The recommended and easiest way to run Netsat is via Docker Compose.
 
 ### Installation
 
-1. **Clone the repository:**
+1. **Create a directory and `docker-compose.yml` file:**
    ```bash
-   git clone https://github.com/yourusername/netsat.git
-   cd netsat
+   mkdir netsat && cd netsat
+   nano docker-compose.yml
+   ```
+   *Paste the following contents into the file (be sure to replace `yourusername` with the actual image publisher):*
+   ```yaml
+   services:
+     web:
+       image: yourusername/netsat:latest
+       ports:
+         - "31420:3000"
+       env_file:
+         - .env
+       environment:
+         - NODE_ENV=production
+       depends_on:
+         - clickhouse
+       restart: unless-stopped
+       networks:
+         - netsat-network
+
+     worker:
+       image: yourusername/netsat:latest
+       command: ["node", "dist/worker/index.js"]
+       env_file:
+         - .env
+       environment:
+         - NODE_ENV=production
+         - CLICKHOUSE_HOST=http://clickhouse:8123
+         - ADGUARD_URL=http://adguardhome:80
+         - NODE_TLS_REJECT_UNAUTHORIZED=0
+       depends_on:
+         - clickhouse
+       restart: unless-stopped
+       user: root
+       cap_add:
+         - NET_RAW
+       networks:
+         - netsat-network
+
+     clickhouse:
+       image: clickhouse/clickhouse-server:latest
+       restart: unless-stopped
+       environment:
+         - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
+         - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
+         - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
+       volumes:
+         - clickhouse-data:/var/lib/clickhouse
+       ulimits:
+         nofile:
+           soft: 262144
+           hard: 262144
+       networks:
+         - netsat-network
+
+     adguardhome:
+       image: adguard/adguardhome
+       container_name: adguardhome
+       restart: unless-stopped
+       volumes:
+         - ./adguard/workdir:/opt/adguardhome/work
+         - ./adguard/confdir:/opt/adguardhome/conf
+       ports:
+         - "53:53/tcp"
+         - "53:53/udp"
+       networks:
+         - netsat-network
+
+   volumes:
+     clickhouse-data:
+
+   networks:
+     netsat-network:
+       driver: bridge
    ```
 
 2. **Configure Environment:**
-   Copy the example environment file. The default values are perfectly fine for an initial run.
+   Create an `.env` file (optional, but recommended if you want Discord alerts):
    ```bash
-   cp .env.example .env
+   touch .env
    ```
 
 3. **Start the application:**
@@ -96,28 +168,22 @@ While almost all configuration happens dynamically inside the Web UI Settings pa
 
 ## 👨‍💻 Development & Testing
 
-If you want to contribute or modify the codebase, you can run the development server locally. 
+If you want to contribute or modify the codebase, the entire development environment is containerized. The `docker-compose.yml` file in this repository is designed specifically for development—it mounts your local source code into the containers and runs `npm run dev` with hot-reloading.
 
-### Start the dependencies
-Spin up the ClickHouse database and background worker:
+### Start the Development Environment
 ```bash
-docker compose up clickhouse worker -d
+docker compose up -d
 ```
-
-### Start the Next.js Dev Server
-```bash
-npm install
-npm run dev
-```
+Your changes to the Next.js frontend or backend APIs will hot-reload automatically at `http://localhost:31420`.
 
 ### Running Automated Tests
-Netsat uses **Playwright** for End-to-End testing. The test suite automatically truncates the database and rapidly runs through the First-time Setup Wizard, verifying UI rendering and state management across all pages.
+Netsat uses **Playwright** for End-to-End testing. Since the database is on an internal Docker network, you must execute the database truncation command from *inside* a container.
 
 ```bash
-# Clear the test database
-curl -X POST -u netsat:netsat123 "http://localhost:8123/" -d 'TRUNCATE TABLE routers'
+# Clear the test database (run from inside the web container)
+docker compose exec web curl -X POST -u netsat:netsat123 "http://clickhouse:8123/" -d 'TRUNCATE TABLE routers'
 
-# Run the test suite
+# Run the test suite on your host machine
 npx playwright test
 
 # Or run with a visible browser

@@ -1,0 +1,7 @@
+services:
+  # This service acts as the blueprint for building the unified image
+  netsat:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ${DOCKER_USERNAME:-bimlesharma}/netsat:latest

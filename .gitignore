@@ -49,3 +49,4 @@ adguard/workdir/
 playwright-report/
 test-results/
 .host_ip
+dist/

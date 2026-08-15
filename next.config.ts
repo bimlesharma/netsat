@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
     // custom hostname
     'netsat.local',
   ],
+  output: 'standalone',
 };
 
 export default nextConfig;
