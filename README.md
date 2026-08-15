@@ -24,7 +24,7 @@ Netsat is built with a modern, high-performance stack tailored for rapid time-se
 
 - **Frontend/Backend APIs**: Next.js 16 (App Router), React 19, Tailwind CSS v4, and Recharts.
 - **Database**: ClickHouse — optimized heavily for time-series telemetry and lightning-fast analytical queries.
-- **Background Worker**: A standalone Node.js process that handles asynchronous cron jobs (pings, speedtests, ARP scans) via `host` networking.
+- **Background Worker**: A standalone Node.js process that handles asynchronous cron jobs (pings, speedtests, ARP scans) inside the internal Docker bridge network.
 - **Core Networking Tools**: Native integrations with `arp-scan`, `ping`, and the Ookla `speedtest` CLI.
 
 ---
@@ -37,7 +37,7 @@ The recommended and easiest way to run Netsat is via Docker Compose.
 
 - Docker and Docker Compose installed.
 - A host machine connected to the subnet you want to monitor (e.g., `192.168.0.x`).
-- Port `3000` available on the host machine.
+- Port `31420` (Netsat Dashboard) and Port `53` (DNS) available on the host machine.
 
 ### Installation
 
@@ -59,7 +59,7 @@ The recommended and easiest way to run Netsat is via Docker Compose.
    ```
 
 4. **Run the Setup Wizard:**
-   Open [http://localhost:3000](http://localhost:3000) in your web browser. 
+   Open [http://localhost:31420](http://localhost:31420) in your web browser. 
    
    Because this is your first time starting Netsat, you will be automatically redirected to the **Setup Wizard**. The wizard will guide you through:
    - Defining your subnet prefix (e.g., `192.168.0`).
@@ -72,17 +72,11 @@ Once finished, the background worker will instantly begin pinging your targets a
 
 ## 🛡️ AdGuard Home Integration
 
-Netsat is tightly integrated with AdGuard Home to provide DNS traffic analytics and query logs. 
+Netsat includes AdGuard Home bundled in its `docker-compose.yml` to provide DNS traffic analytics and query logs.
 
-If you do **not** already have a DNS sinkhole running on your network, Netsat includes AdGuard Home bundled in its `docker-compose.yml`. However, it is hidden behind a Docker profile to avoid port conflicts (port 53) on existing setups.
+**⚠️ CRITICAL REQUIREMENT:** For the DNS server to function, port `53` (TCP/UDP) MUST be available on your host machine. If you are already running another DNS service (like `systemd-resolved` or `dnsmasq`) bound to `0.0.0.0:53`, the container will fail to start.
 
-**To start Netsat with AdGuard Home:**
-```bash
-docker compose --profile adguard up -d
-```
-*AdGuard Home will be available on port `3002`.*
-
-If you already use Pi-hole or your own standalone AdGuard Home instance, you can simply run `docker compose up -d` without the profile and link your existing AdGuard instance via the Settings UI.
+Netsat uses an internal Docker bridge network for enhanced security and minimal host exposure. If you already use your own standalone AdGuard Home instance elsewhere, you can link it by providing the correct `ADGUARD_URL` in the environment variables and configuring it via the Settings UI.
 
 ---
 
@@ -95,6 +89,7 @@ While almost all configuration happens dynamically inside the Web UI Settings pa
 | `CLICKHOUSE_HOST` | `http://clickhouse:8123` | Internal Docker hostname for the database. |
 | `CLICKHOUSE_USER` | `netsat` | Database user. |
 | `CLICKHOUSE_PASSWORD`| `netsat123` | Database password. |
+| `ADGUARD_URL` | `http://adguardhome:80` | Internal URL for AdGuard Home API access. |
 | `TZ` | *(System Local)* | Optional timezone override for logs (e.g., `America/New_York`). |
 
 ---

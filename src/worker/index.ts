@@ -536,9 +536,11 @@ async function updateAdguardDNS() {
   const domain = 'netsat.local';
   const target = hostIp;
 
+  const adguardUrl = process.env.ADGUARD_URL || 'http://adguardhome:80';
+
   try {
     const auth = Buffer.from(`${adguardUser}:${adguardPass}`).toString('base64');
-    const res = await fetch('http://localhost:80/control/rewrite/list', {
+    const res = await fetch(`${adguardUrl}/control/rewrite/list`, {
       headers: { 'Authorization': `Basic ${auth}` }
     });
     if (!res.ok) return;
@@ -554,14 +556,14 @@ async function updateAdguardDNS() {
     }
     
     if (existing) {
-      await fetch('http://localhost:80/control/rewrite/delete', {
+      await fetch(`${adguardUrl}/control/rewrite/delete`, {
         method: 'POST',
         headers: { 'Authorization': `Basic ${auth}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(existing)
       });
     }
 
-    await fetch('http://localhost:80/control/rewrite/add', {
+    await fetch(`${adguardUrl}/control/rewrite/add`, {
       method: 'POST',
       headers: { 'Authorization': `Basic ${auth}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ domain, answer: target })
@@ -579,9 +581,11 @@ async function syncAdguardLogs() {
   const adguardPass = await getSetting('adguard_password');
   if (!adguardUser || !adguardPass) return;
 
+  const adguardUrl = process.env.ADGUARD_URL || 'http://adguardhome:80';
+
   try {
     const auth = Buffer.from(`${adguardUser}:${adguardPass}`).toString('base64');
-    const res = await fetch('http://localhost:80/control/querylog?limit=1000', {
+    const res = await fetch(`${adguardUrl}/control/querylog?limit=1000`, {
       headers: { 'Authorization': `Basic ${auth}` }
     });
     if (!res.ok) return;

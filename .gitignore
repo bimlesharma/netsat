@@ -48,3 +48,4 @@ adguard/workdir/
 # Playwright test output
 playwright-report/
 test-results/
+.host_ip
