@@ -1,12 +1,11 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock, Download, RefreshCw, Copy } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Download, RefreshCw, Copy, ShieldAlert } from 'lucide-react';
 import { formatDuration, intervalToDuration } from 'date-fns';
-import { StatCard } from '@/components/ui/stat-card';
+import { MetricRibbon } from '@/components/ui/metric-ribbon';
 import { Badge } from '@/components/ui/badge';
 import { UptimeStrip } from '@/components/ui/uptime-strip';
-import { StatCardSkeleton } from '@/components/ui/skeleton';
 import { formatIST } from '@/lib/time';
 import { useToast } from '@/components/ui/toast';
 import { TopBarActions } from '@/lib/topbar-context';
@@ -129,182 +128,166 @@ export default function LogsPage() {
         </div>
       </TopBarActions>
 
-      <div className="flex-1 min-h-0 flex flex-col space-y-2.5 overflow-y-auto">
-        {loading ? (
-          <div className="space-y-2.5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-            </div>
-          </div>
-        ) : (
-          <>
-            {/* Top KPI Metrics */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 shrink-0">
-              <StatCard
-                label="Active Outages"
-                value={active.length}
-                subtitle={active.length === 0 ? 'All 4 AP nodes reachable' : 'Immediate attention required'}
-                icon={AlertCircle}
-                badge={
-                  <Badge variant={active.length > 0 ? 'offline' : 'online'} dot>
-                    {active.length > 0 ? `${active.length} Active` : 'Healthy'}
-                  </Badge>
-                }
-              />
-              <StatCard
-                label="Resolved Events"
-                value={resolved.length}
-                subtitle="Historical recovery logs"
-                icon={CheckCircle2}
-              />
-              <StatCard
-                label="Longest Incident"
-                value={longestOutage > 0 ? formatDur(longestOutage) : '—'}
-                subtitle="Max continuous downtime"
-                icon={Clock}
-              />
-            </div>
+      <div className="flex-1 min-h-0 flex flex-col space-y-2 overflow-hidden">
+        {/* Single-Line Telemetry Metric Ribbon */}
+        <MetricRibbon
+          metrics={[
+            {
+              label: 'Active Outages',
+              value: active.length === 0 ? '0 (Healthy)' : `${active.length} Offline`,
+              icon: AlertCircle,
+              dotColor: active.length === 0 ? '#10b981' : '#ef4444',
+            },
+            {
+              label: 'Resolved Incidents',
+              value: resolved.length,
+              icon: CheckCircle2,
+            },
+            {
+              label: 'Max Downtime Event',
+              value: longestOutage > 0 ? formatDur(longestOutage) : '0s',
+              icon: Clock,
+            },
+          ]}
+        />
 
-            {/* Router Uptime Strips Grid */}
-            <div className="surface-card p-3 space-y-2.5 shrink-0">
-              <span className="text-[11px] font-semibold text-zinc-200 font-mono uppercase tracking-wider block">Fleet Uptime Health</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                {routers.map(r => (
-                  <div key={r.id} className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-medium text-white truncate">{r.label}</span>
-                      <span className="text-[10px] font-mono text-zinc-500">{r.ip}</span>
-                    </div>
-                    <UptimeStrip
-                      label="30-day History"
-                      uptimePercent={r.uptime_24h ?? 99.8}
-                      count={20}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Active Outage Alert */}
-            {active.length > 0 && (
-              <div className="p-2.5 rounded bg-red-950/30 border border-red-500/20 flex items-center gap-2 text-xs font-mono text-red-400 shrink-0">
-                <AlertCircle size={13} className="shrink-0 text-red-500" />
-                <span>
-                  {active.length} router{active.length > 1 ? 's' : ''} offline:{' '}
-                  <span className="font-semibold text-white">{active.map(o => o.router_label).join(', ')}</span>
-                </span>
-              </div>
-            )}
-
-            {/* Filter Toolbar */}
-            <div className="surface-card p-1.5 flex items-center gap-1.5 overflow-x-auto shrink-0">
-              <span className="text-[10px] font-mono text-zinc-500 uppercase px-1 hidden sm:inline">Filter:</span>
-              <button
-                onClick={() => setFilterRouter('all')}
-                className={`btn-interactive px-2 py-0.5 rounded text-[11px] font-mono font-medium cursor-pointer ${
-                  filterRouter === 'all'
-                    ? 'bg-zinc-800 text-white shadow-xs'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                All Routers ({outages.length})
-              </button>
-              {routers.map(r => {
-                const count = outages.filter(o => o.router_id === r.id).length;
-                return (
-                  <button
-                    key={r.id}
-                    onClick={() => setFilterRouter(r.id)}
-                    className={`btn-interactive px-2 py-0.5 rounded text-[11px] font-mono font-medium cursor-pointer ${
-                      filterRouter === r.id
-                        ? 'bg-zinc-800 text-white shadow-xs'
-                        : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    {r.label} ({count})
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Logs List Table */}
-            <div className="surface-card overflow-hidden flex-1 min-h-[260px] flex flex-col">
-              {filtered.length === 0 ? (
-                <div className="text-center py-16 px-4 my-auto">
-                  <CheckCircle2 size={24} className="text-emerald-500 mx-auto mb-2 opacity-80" />
-                  <h3 className="text-xs font-semibold text-white mb-0.5">Zero Outages Recorded</h3>
-                  <p className="text-xs font-mono text-zinc-500">
-                    {outages.length === 0
-                      ? 'No connectivity drops recorded across all access points.'
-                      : 'No downtime events recorded for this specific node.'}
-                  </p>
+        {/* Compact Fleet Uptime Strip */}
+        <div className="surface-card p-2 shrink-0">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            {routers.map(r => (
+              <div key={r.id} className="p-1.5 rounded bg-zinc-900/60 border border-white/[0.04]">
+                <div className="flex items-center justify-between mb-0.5">
+                  <span className="text-xs font-medium text-white truncate">{r.label}</span>
+                  <span className="text-[9.5px] font-mono text-zinc-500">{r.ip}</span>
                 </div>
-              ) : (
-                <div className="divide-y divide-white/[0.04] overflow-y-auto">
-                  {filtered.map((outage, i) => {
-                    const isActive = !outage.ended_at;
-                    return (
-                      <div
-                        key={`${outage.id || outage.router_id}-${i}`}
-                        className="p-2.5 sm:p-3 hover:bg-zinc-900/40 transition-colors flex items-start gap-2.5 group"
-                      >
-                        <div className="mt-1">
-                          <span
-                            className={`w-2 h-2 rounded-full block ${
-                              isActive ? 'bg-red-500' : 'bg-zinc-600'
-                            }`}
-                          />
+                <UptimeStrip
+                  label="30d History"
+                  uptimePercent={r.uptime_24h ?? 99.8}
+                  count={16}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Active Outage Alert */}
+        {active.length > 0 && (
+          <div className="p-2 rounded bg-red-950/30 border border-red-500/20 flex items-center gap-2 text-xs font-mono text-red-400 shrink-0">
+            <ShieldAlert size={13} className="shrink-0 text-red-500" />
+            <span>
+              {active.length} node{active.length > 1 ? 's' : ''} offline:{' '}
+              <span className="font-semibold text-white">{active.map(o => o.router_label).join(', ')}</span>
+            </span>
+          </div>
+        )}
+
+        {/* Filter Toolbar + Continuous Logs Frame */}
+        <div className="surface-card overflow-hidden flex-1 min-h-0 flex flex-col animate-fade-in">
+          <div className="p-1.5 border-b border-white/[0.08] flex items-center gap-1.5 overflow-x-auto shrink-0 bg-zinc-900/60">
+            <span className="text-[10px] font-mono text-zinc-500 uppercase px-1 hidden sm:inline">Filter:</span>
+            <button
+              onClick={() => setFilterRouter('all')}
+              className={`btn-interactive px-2 py-0.5 rounded text-[10.5px] font-mono cursor-pointer ${
+                filterRouter === 'all'
+                  ? 'bg-zinc-800 text-white shadow-xs'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              All ({outages.length})
+            </button>
+            {routers.map(r => {
+              const count = outages.filter(o => o.router_id === r.id).length;
+              return (
+                <button
+                  key={r.id}
+                  onClick={() => setFilterRouter(r.id)}
+                  className={`btn-interactive px-2 py-0.5 rounded text-[10.5px] font-mono cursor-pointer ${
+                    filterRouter === r.id
+                      ? 'bg-zinc-800 text-white shadow-xs'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {r.label} ({count})
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Logs List */}
+          <div className="overflow-y-auto flex-1 custom-scrollbar">
+            {filtered.length === 0 ? (
+              <div className="text-center py-16 px-4 my-auto">
+                <CheckCircle2 size={24} className="text-emerald-500 mx-auto mb-2 opacity-80" />
+                <h3 className="text-xs font-semibold text-white mb-0.5">Zero Outages Recorded</h3>
+                <p className="text-xs font-mono text-zinc-500">
+                  {outages.length === 0
+                    ? 'No connectivity drops recorded across all access points.'
+                    : 'No downtime events recorded for this specific node.'}
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-white/[0.04]">
+                {filtered.map((outage, i) => {
+                  const isActive = !outage.ended_at;
+                  return (
+                    <div
+                      key={`${outage.id || outage.router_id}-${i}`}
+                      className="p-2 sm:p-2.5 hover:bg-zinc-900/40 transition-colors flex items-start gap-2.5 group"
+                    >
+                      <div className="mt-1">
+                        <span
+                          className={`w-2 h-2 rounded-full block ${
+                            isActive ? 'bg-red-500' : 'bg-zinc-600'
+                          }`}
+                        />
+                      </div>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                          <span className="text-xs font-semibold text-white">
+                            {outage.router_label}
+                          </span>
+                          <button
+                            onClick={() => copyIp(outage.router_ip)}
+                            className="text-xs font-mono text-zinc-500 hover:text-zinc-300 flex items-center gap-1 cursor-pointer"
+                            title="Copy IP"
+                          >
+                            <span>({outage.router_ip})</span>
+                            <Copy size={9} className="opacity-0 group-hover:opacity-100" />
+                          </button>
+                          <Badge variant={isActive ? 'offline' : 'neutral'} dot={isActive}>
+                            {isActive ? 'Ongoing' : 'Resolved'}
+                          </Badge>
+                          <span className="text-xs font-mono text-zinc-400 flex items-center gap-1 ml-auto">
+                            <Clock size={10} className="text-zinc-500" />
+                            {formatDur(outage.duration_seconds)}
+                          </span>
                         </div>
 
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap mb-1">
-                            <span className="text-xs font-semibold text-white">
-                              {outage.router_label}
-                            </span>
-                            <button
-                              onClick={() => copyIp(outage.router_ip)}
-                              className="text-xs font-mono text-zinc-500 hover:text-zinc-300 flex items-center gap-1 cursor-pointer"
-                              title="Copy IP"
-                            >
-                              <span>({outage.router_ip})</span>
-                              <Copy size={10} className="opacity-0 group-hover:opacity-100" />
-                            </button>
-                            <Badge variant={isActive ? 'offline' : 'neutral'} dot={isActive}>
-                              {isActive ? 'Ongoing' : 'Resolved'}
-                            </Badge>
-                            <span className="text-xs font-mono text-zinc-400 flex items-center gap-1 ml-auto">
-                              <Clock size={11} className="text-zinc-500" />
-                              {formatDur(outage.duration_seconds)}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] font-mono text-zinc-400">
+                          <div>
+                            <span className="text-[9px] text-zinc-500 uppercase block">Started</span>
+                            <span className="text-zinc-300">
+                              {formatIST(outage.started_at, 'yyyy-MM-dd HH:mm:ss')}
                             </span>
                           </div>
-
-                          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono text-zinc-400">
+                          {outage.ended_at && (
                             <div>
-                              <span className="text-[9.5px] text-zinc-500 uppercase block">Started</span>
+                              <span className="text-[9px] text-zinc-500 uppercase block">Recovered</span>
                               <span className="text-zinc-300">
-                                {formatIST(outage.started_at, 'yyyy-MM-dd HH:mm:ss')}
+                                {formatIST(outage.ended_at, 'yyyy-MM-dd HH:mm:ss')}
                               </span>
                             </div>
-                            {outage.ended_at && (
-                              <div>
-                                <span className="text-[9.5px] text-zinc-500 uppercase block">Recovered</span>
-                                <span className="text-zinc-300">
-                                  {formatIST(outage.ended_at, 'yyyy-MM-dd HH:mm:ss')}
-                                </span>
-                              </div>
-                            )}
-                          </div>
+                          )}
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          </>
-        )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </>
   );

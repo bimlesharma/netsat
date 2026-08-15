@@ -437,7 +437,7 @@ export function TopologyGraph({
   return (
     <div
       ref={containerRef}
-      className="surface-card relative w-full h-[620px] overflow-hidden select-none"
+      className="surface-card relative w-full h-full min-h-0 overflow-hidden select-none"
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}

@@ -141,68 +141,69 @@ export default function TrafficPage() {
         </div>
       </TopBarActions>
 
-      <div className="flex-1 min-h-0 flex flex-col space-y-2 overflow-hidden">
-        {/* Inline Quick Filter Chips Bar + Device Selector */}
-        <div className="surface-card p-2 flex items-center justify-between gap-2 overflow-x-auto shrink-0">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[10px] font-mono text-zinc-500 uppercase shrink-0">Status:</span>
-            {(['all', 'allowed', 'blocked'] as const).map(s => (
-              <button
-                key={s}
-                onClick={() => setStatusFilter(s)}
-                className={`btn-interactive px-2 py-0.5 rounded text-[11px] font-mono capitalize cursor-pointer border ${
-                  statusFilter === s
-                    ? 'bg-zinc-800 border-white/[0.15] text-white'
-                    : 'bg-zinc-900/60 border-white/[0.04] text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {s}
-              </button>
-            ))}
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+        {/* Continuous Single-Frame DNS Stream Table */}
+        <div className="surface-card overflow-hidden flex-1 min-h-0 flex flex-col">
+          {/* Integrated Filter Header Bar */}
+          <div className="p-2 border-b border-white/[0.08] flex items-center justify-between gap-2 overflow-x-auto shrink-0 bg-zinc-900/60">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-mono text-zinc-500 uppercase shrink-0">Status:</span>
+              {(['all', 'allowed', 'blocked'] as const).map(s => (
+                <button
+                  key={s}
+                  onClick={() => setStatusFilter(s)}
+                  className={`btn-interactive px-2 py-0.5 rounded text-[11px] font-mono capitalize cursor-pointer border ${
+                    statusFilter === s
+                      ? 'bg-zinc-800 border-white/[0.15] text-white'
+                      : 'bg-zinc-900/60 border-white/[0.04] text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {s}
+                </button>
+              ))}
 
-            <span className="text-zinc-700 mx-0.5">|</span>
-            <span className="text-[10px] font-mono text-zinc-500 uppercase shrink-0">Type:</span>
-            {QUICK_TYPES.map(t => (
-              <button
-                key={t}
-                onClick={() => setTypeFilter(t)}
-                className={`btn-interactive px-2 py-0.5 rounded text-[11px] font-mono uppercase cursor-pointer border ${
-                  typeFilter === t
-                    ? 'bg-zinc-800 border-white/[0.15] text-white'
-                    : 'bg-zinc-900/60 border-white/[0.04] text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {t}
-              </button>
-            ))}
+              <span className="text-zinc-700 mx-0.5">|</span>
+              <span className="text-[10px] font-mono text-zinc-500 uppercase shrink-0">Type:</span>
+              {QUICK_TYPES.map(t => (
+                <button
+                  key={t}
+                  onClick={() => setTypeFilter(t)}
+                  className={`btn-interactive px-2 py-0.5 rounded text-[11px] font-mono uppercase cursor-pointer border ${
+                    typeFilter === t
+                      ? 'bg-zinc-800 border-white/[0.15] text-white'
+                      : 'bg-zinc-900/60 border-white/[0.04] text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+
+            {/* Device Select */}
+            <select
+              value={deviceFilter}
+              onChange={e => setDeviceFilter(e.target.value)}
+              className="px-2 py-0.5 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-300 font-mono outline-none cursor-pointer max-w-[150px] truncate shrink-0"
+            >
+              <option value="all">All Devices</option>
+              {devices.map(d => (
+                <option key={d.mac} value={d.mac}>
+                  {d.label || d.hostname || d.mac}
+                </option>
+              ))}
+            </select>
           </div>
 
-          {/* Device Select */}
-          <select
-            value={deviceFilter}
-            onChange={e => setDeviceFilter(e.target.value)}
-            className="px-2 py-0.5 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-300 font-mono outline-none cursor-pointer max-w-[150px] truncate shrink-0"
-          >
-            <option value="all">All Devices</option>
-            {devices.map(d => (
-              <option key={d.mac} value={d.mac}>
-                {d.label || d.hostname || d.mac}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        {/* DNS Stream Table */}
-        <div className="surface-card overflow-hidden flex-1 min-h-0 flex flex-col">
+          {/* Table */}
           <div className="overflow-x-auto flex-1 overflow-y-auto custom-scrollbar">
             <table className="w-full text-left border-collapse min-w-[700px]">
               <thead className="sticky top-0 bg-zinc-900/90 backdrop-blur-md z-10 border-b border-white/[0.08]">
                 <tr>
-                  <th className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Time</th>
-                  <th className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Status</th>
-                  <th className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Domain</th>
-                  <th className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Type</th>
-                  <th className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Client</th>
+                  <th className="px-3 py-1.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Time</th>
+                  <th className="px-3 py-1.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Status</th>
+                  <th className="px-3 py-1.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Domain</th>
+                  <th className="px-3 py-1.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Type</th>
+                  <th className="px-3 py-1.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Client</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
@@ -258,7 +259,7 @@ export default function TrafficPage() {
                           </div>
                         </td>
                         <td className="px-3 py-1.5 whitespace-nowrap">
-                          <span className="px-1.5 py-0.2 rounded bg-zinc-800 border border-white/[0.06] text-[10px] font-mono text-zinc-300">
+                          <span className="px-1.5 py-0.2 rounded bg-zinc-800 border border-white/[0.06] text-[9.5px] font-mono text-zinc-300">
                             {log.type}
                           </span>
                         </td>
@@ -279,12 +280,12 @@ export default function TrafficPage() {
               </tbody>
             </table>
           </div>
-        </div>
 
-        {/* Footer Entry Count */}
-        <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 px-1 shrink-0">
-          <span>{logs.length} entries displayed</span>
-          <span>Auto-refreshing every 3s</span>
+          {/* Footer Entry Count */}
+          <div className="flex items-center justify-between text-[10.5px] font-mono text-zinc-500 px-3 py-1.5 border-t border-white/[0.06] bg-zinc-900/40 shrink-0">
+            <span>{logs.length} queries displayed</span>
+            <span>Auto-refreshing (3s)</span>
+          </div>
         </div>
       </div>
 

@@ -1,10 +1,8 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { Cpu, Wifi, Clock, Server, Copy, Edit3, X, RefreshCw } from 'lucide-react';
-import { StatCard } from '@/components/ui/stat-card';
-import { Badge } from '@/components/ui/badge';
-import { TableSkeleton, StatCardSkeleton } from '@/components/ui/skeleton';
+import { Cpu, Copy, Edit3, X, RefreshCw } from 'lucide-react';
+import { TableSkeleton } from '@/components/ui/skeleton';
 import { formatDistanceIST, isRecentlyActive, parseUtcDate, formatIST } from '@/lib/time';
 import { useCurrentDevice } from '@/lib/current-device';
 import { useToast } from '@/components/ui/toast';
@@ -132,8 +130,8 @@ export default function DevicesPage() {
     return filtered;
   }, [activeTab, activeFiltered, idleFiltered, filtered]);
 
-  const activeCount = devices.filter(d => isRecentlyActive(d.last_seen)).length;
-  const idleCount = devices.length - activeCount;
+  const totalActive = devices.filter(d => isRecentlyActive(d.last_seen)).length;
+  const totalIdle = devices.length - totalActive;
 
   return (
     <>
@@ -156,84 +154,61 @@ export default function DevicesPage() {
         </div>
       </TopBarActions>
 
-      <div className="flex-1 min-h-0 flex flex-col space-y-2.5 overflow-y-auto">
+      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {loading ? (
-          <div className="space-y-2.5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-              <StatCardSkeleton />
-            </div>
-            <TableSkeleton rows={8} cols={6} />
+          <div className="flex-1 min-h-0">
+            <TableSkeleton rows={12} cols={6} />
           </div>
         ) : (
-          <>
-            {/* KPI Summary */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 shrink-0">
-              <StatCard
-                label="Total Discovered"
-                value={devices.length}
-                subtitle="Unique MAC records"
-                icon={Server}
-              />
-              <StatCard
-                label="Active Devices"
-                value={activeCount}
-                subtitle="Packets in last 5 min"
-                icon={Wifi}
-                badge={<Badge variant="online" dot>{activeCount} Online</Badge>}
-              />
-              <StatCard
-                label="Idle / Sleeping"
-                value={idleCount}
-                subtitle="Inactive hosts"
-                icon={Clock}
-              />
-            </div>
-
-            {/* Toolbar: Segmented Tabs and Sort Controls */}
-            <div className="surface-card p-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
-              {/* Tabs */}
-              <div className="flex items-center gap-1 bg-zinc-900/80 border border-white/[0.08] p-0.5 rounded-md overflow-x-auto">
+          <div className="surface-card flex-1 min-h-0 flex flex-col overflow-hidden animate-fade-in">
+            {/* Integrated Single-Row Toolbar (Tabs + Sort) */}
+            <div className="p-2 border-b border-white/[0.08] flex items-center justify-between gap-2 overflow-x-auto shrink-0 bg-zinc-900/60">
+              {/* Segmented Tabs with Live Embedded Counts */}
+              <div className="flex items-center gap-1">
                 <button
                   onClick={() => setActiveTab('active')}
-                  className={`btn-interactive px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  className={`btn-interactive flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium cursor-pointer ${
                     activeTab === 'active'
                       ? 'bg-zinc-800 text-white shadow-xs'
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  Active ({activeFiltered.length})
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span>Active</span>
+                  <span className="text-[10.5px] font-mono text-zinc-500">({totalActive})</span>
                 </button>
                 <button
                   onClick={() => setActiveTab('all')}
-                  className={`btn-interactive px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  className={`btn-interactive flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium cursor-pointer ${
                     activeTab === 'all'
                       ? 'bg-zinc-800 text-white shadow-xs'
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  All ({filtered.length})
+                  <span>All Hosts</span>
+                  <span className="text-[10.5px] font-mono text-zinc-500">({devices.length})</span>
                 </button>
                 <button
                   onClick={() => setActiveTab('idle')}
-                  className={`btn-interactive px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  className={`btn-interactive flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium cursor-pointer ${
                     activeTab === 'idle'
                       ? 'bg-zinc-800 text-white shadow-xs'
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  Idle ({idleFiltered.length})
+                  <span>Idle</span>
+                  <span className="text-[10.5px] font-mono text-zinc-500">({totalIdle})</span>
                 </button>
                 <button
                   onClick={() => setActiveTab('history')}
-                  className={`btn-interactive px-2.5 py-1 rounded text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  className={`btn-interactive flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium cursor-pointer ${
                     activeTab === 'history'
                       ? 'bg-zinc-800 text-white shadow-xs'
                       : 'text-zinc-400 hover:text-zinc-200'
                   }`}
                 >
-                  Lease History ({history.length})
+                  <span>Leases</span>
+                  <span className="text-[10.5px] font-mono text-zinc-500">({history.length})</span>
                 </button>
               </div>
 
@@ -245,7 +220,7 @@ export default function DevicesPage() {
                     <button
                       key={s}
                       onClick={() => setSortBy(s)}
-                      className={`btn-interactive px-2 py-1 rounded text-[11px] font-mono font-medium cursor-pointer border ${
+                      className={`btn-interactive px-2 py-0.5 rounded text-[10.5px] font-mono cursor-pointer border ${
                         sortBy === s
                           ? 'bg-zinc-800 border-white/[0.15] text-white'
                           : 'bg-zinc-900/50 border-white/[0.06] text-zinc-400 hover:text-zinc-200'
@@ -258,216 +233,212 @@ export default function DevicesPage() {
               )}
             </div>
 
-            {/* Devices Table or History Table */}
+            {/* Devices Table */}
             {activeTab !== 'history' ? (
-              <div className="surface-card overflow-hidden flex-1 min-h-[300px] flex flex-col">
-                <div className="overflow-x-auto flex-1">
-                  <table className="w-full text-left border-collapse min-w-[700px]">
-                    <thead>
-                      <tr className="border-b border-white/[0.08] bg-zinc-900/40">
-                        {['Status', 'IP Address', 'MAC Address', 'Device / Vendor', 'Connected AP', 'Last Seen', 'Actions'].map(h => (
-                          <th
-                            key={h}
-                            className="px-3.5 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono"
-                          >
-                            {h}
-                          </th>
-                        ))}
+              <div className="overflow-x-auto flex-1 overflow-y-auto custom-scrollbar">
+                <table className="w-full text-left border-collapse min-w-[700px]">
+                  <thead className="sticky top-0 bg-zinc-900/90 backdrop-blur-md z-10 border-b border-white/[0.08]">
+                    <tr>
+                      {['Status', 'IP Address', 'MAC Address', 'Device / Vendor', 'Connected AP', 'Last Seen', 'Actions'].map(h => (
+                        <th
+                          key={h}
+                          className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono"
+                        >
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.04]">
+                    {displayedDevices.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="text-center py-16 px-4">
+                          <Cpu size={24} className="text-zinc-600 mx-auto mb-2" />
+                          <p className="text-xs text-zinc-500 font-mono">
+                            {searchQuery ? `No devices match "${searchQuery}"` : 'No devices recorded in this view'}
+                          </p>
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/[0.04]">
-                      {displayedDevices.length === 0 ? (
-                        <tr>
-                          <td colSpan={7} className="text-center py-16 px-4">
-                            <Cpu size={24} className="text-zinc-600 mx-auto mb-2" />
-                            <p className="text-xs text-zinc-500 font-mono">
-                              {searchQuery ? `No devices match "${searchQuery}"` : 'No devices recorded in this view'}
-                            </p>
-                          </td>
-                        </tr>
-                      ) : (
-                        displayedDevices.map((device, i) => {
-                          const isNative = isCurrentDevice(device.ip) || isCurrentDevice(device.mac);
-                          const active = isRecentlyActive(device.last_seen);
-                          return (
-                            <tr
-                              key={device.mac + i}
-                              className={`transition-colors duration-100 group ${
-                                isNative
-                                  ? 'bg-zinc-800/40 hover:bg-zinc-800/60'
-                                  : 'hover:bg-zinc-900/40'
-                              }`}
-                            >
-                              <td className="px-3.5 py-2">
-                                <div className="flex items-center gap-1.5">
-                                  <span className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-emerald-500' : 'bg-zinc-600'}`} />
-                                  <span className={`text-[11px] font-mono ${active ? 'text-emerald-400' : 'text-zinc-500'}`}>
-                                    {active ? 'Active' : 'Idle'}
-                                  </span>
-                                  {isNative && (
-                                    <span className="text-[10px] bg-zinc-800 border border-white/[0.1] text-zinc-300 px-1 py-0.2 rounded font-mono ml-1">
-                                      You
-                                    </span>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="px-3.5 py-2">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-xs font-mono text-zinc-200">
-                                    {device.ip}
-                                  </span>
-                                  <button
-                                    onClick={() => copyText(device.ip, device.ip)}
-                                    className="opacity-0 group-hover:opacity-100 p-0.5 text-zinc-500 hover:text-zinc-300 transition-opacity cursor-pointer"
-                                    title="Copy IP"
-                                  >
-                                    <Copy size={10} />
-                                  </button>
-                                </div>
-                              </td>
-                              <td className="px-3.5 py-2">
-                                <div className="flex items-center gap-1.5">
-                                  <span className="text-xs font-mono text-zinc-400 uppercase">
-                                    {device.mac}
-                                  </span>
-                                  <button
-                                    onClick={() => copyText(device.mac, device.mac)}
-                                    className="opacity-0 group-hover:opacity-100 p-0.5 text-zinc-500 hover:text-zinc-300 transition-opacity cursor-pointer"
-                                    title="Copy MAC"
-                                  >
-                                    <Copy size={10} />
-                                  </button>
-                                </div>
-                              </td>
-                              <td className="px-3.5 py-2 max-w-[220px]">
-                                <div className="flex flex-col">
-                                  <span className="text-xs font-medium text-zinc-200 truncate">
-                                    {device.hostname || device.label || 'Unknown Host'}
-                                  </span>
-                                  {device.vendor && (
-                                    <span className="text-[10px] text-zinc-500 truncate font-mono">
-                                      {device.vendor}
-                                    </span>
-                                  )}
-                                </div>
-                              </td>
-                              <td className="px-3.5 py-2">
-                                <select
-                                  value={device.label || ''}
-                                  onChange={async e => {
-                                    const newLabel = e.target.value;
-                                    try {
-                                      await fetch('/api/devices/assign', {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({ mac: device.mac, label: newLabel }),
-                                      });
-                                      setDevices(prev =>
-                                        prev.map(d => (d.mac === device.mac ? { ...d, label: newLabel } : d))
-                                      );
-                                      toast('AP association updated', 'success');
-                                    } catch {
-                                      toast('Failed to assign AP', 'error');
-                                    }
-                                  }}
-                                  className="px-2 py-0.5 rounded bg-zinc-900 border border-white/[0.08] hover:border-white/[0.18] text-xs text-zinc-300 font-mono outline-none cursor-pointer"
-                                >
-                                  <option value="" className="bg-[#111114] text-zinc-500">
-                                    Auto (Unassigned)
-                                  </option>
-                                  {routers.map(r => (
-                                    <option key={r.id} value={r.label} className="bg-[#111114] text-zinc-200">
-                                      {r.label} ({r.ip})
-                                    </option>
-                                  ))}
-                                </select>
-                              </td>
-                              <td className="px-3.5 py-2">
-                                <span className="text-xs font-mono text-zinc-400">
-                                  {formatDistanceIST(device.last_seen)}
-                                </span>
-                              </td>
-                              <td className="px-3.5 py-2">
-                                <button
-                                  onClick={() => {
-                                    setEditingDevice(device);
-                                    setEditNickname(device.label || device.hostname || '');
-                                  }}
-                                  className="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
-                                  title="Edit device label"
-                                >
-                                  <Edit3 size={12} />
-                                </button>
-                              </td>
-                            </tr>
-                          );
-                        })
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ) : (
-              /* Lease History Tab */
-              <div className="surface-card overflow-hidden flex-1 min-h-[300px] flex flex-col">
-                <div className="overflow-x-auto flex-1">
-                  <table className="w-full text-left border-collapse min-w-[600px]">
-                    <thead>
-                      <tr className="border-b border-white/[0.08] bg-zinc-900/40">
-                        {['Timestamp (IST)', 'Device / Hostname', 'IP Address', 'MAC Address'].map(h => (
-                          <th
-                            key={h}
-                            className="px-3.5 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono"
+                    ) : (
+                      displayedDevices.map((device, i) => {
+                        const isNative = isCurrentDevice(device.ip) || isCurrentDevice(device.mac);
+                        const active = isRecentlyActive(device.last_seen);
+                        return (
+                          <tr
+                            key={device.mac + i}
+                            className={`transition-colors duration-100 group ${
+                              isNative
+                                ? 'bg-zinc-800/40 hover:bg-zinc-800/60'
+                                : 'hover:bg-zinc-900/40'
+                            }`}
                           >
-                            {h}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/[0.04]">
-                      {history.length === 0 ? (
-                        <tr>
-                          <td colSpan={4} className="text-center py-16 text-xs text-zinc-500 font-mono">
-                            No IP lease history recorded yet
-                          </td>
-                        </tr>
-                      ) : (
-                        history.map((h, i) => (
-                          <tr key={i} className="hover:bg-zinc-900/40">
-                            <td className="px-3.5 py-2 text-xs font-mono text-zinc-400">
-                              {formatIST(h.timestamp, 'yyyy-MM-dd HH:mm:ss')}
-                            </td>
-                            <td className="px-3.5 py-2 max-w-[200px]">
-                              <div className="flex flex-col">
-                                <span className="text-xs font-medium text-zinc-200 truncate">
-                                  {h.hostname || h.ip}
+                            <td className="px-3 py-1.5 whitespace-nowrap">
+                              <div className="flex items-center gap-1.5">
+                                <span className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-emerald-500' : 'bg-zinc-600'}`} />
+                                <span className={`text-[10.5px] font-mono ${active ? 'text-emerald-400' : 'text-zinc-500'}`}>
+                                  {active ? 'Active' : 'Idle'}
                                 </span>
-                                {h.vendor && (
-                                  <span className="text-[10px] text-zinc-500 truncate font-mono">
-                                    {h.vendor}
+                                {isNative && (
+                                  <span className="text-[9.5px] bg-zinc-800 border border-white/[0.1] text-zinc-300 px-1 py-0.2 rounded font-mono ml-1">
+                                    You
                                   </span>
                                 )}
                               </div>
                             </td>
-                            <td className="px-3.5 py-2">
-                              <span className="text-xs font-mono text-zinc-200">
-                                {h.ip}
+                            <td className="px-3 py-1.5 whitespace-nowrap">
+                              <div className="flex items-center gap-1">
+                                <span className="text-xs font-mono text-zinc-200">
+                                  {device.ip}
+                                </span>
+                                <button
+                                  onClick={() => copyText(device.ip, device.ip)}
+                                  className="opacity-0 group-hover:opacity-100 p-0.5 text-zinc-500 hover:text-zinc-300 transition-opacity cursor-pointer"
+                                  title="Copy IP"
+                                >
+                                  <Copy size={10} />
+                                </button>
+                              </div>
+                            </td>
+                            <td className="px-3 py-1.5 whitespace-nowrap">
+                              <div className="flex items-center gap-1">
+                                <span className="text-xs font-mono text-zinc-400 uppercase">
+                                  {device.mac}
+                                </span>
+                                <button
+                                  onClick={() => copyText(device.mac, device.mac)}
+                                  className="opacity-0 group-hover:opacity-100 p-0.5 text-zinc-500 hover:text-zinc-300 transition-opacity cursor-pointer"
+                                  title="Copy MAC"
+                                >
+                                  <Copy size={10} />
+                                </button>
+                              </div>
+                            </td>
+                            <td className="px-3 py-1.5 max-w-[220px]">
+                              <div className="flex flex-col">
+                                <span className="text-xs font-medium text-zinc-200 truncate">
+                                  {device.hostname || device.label || 'Unknown Host'}
+                                </span>
+                                {device.vendor && (
+                                  <span className="text-[9.5px] text-zinc-500 truncate font-mono">
+                                    {device.vendor}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="px-3 py-1.5 whitespace-nowrap">
+                              <select
+                                value={device.label || ''}
+                                onChange={async e => {
+                                  const newLabel = e.target.value;
+                                  try {
+                                    await fetch('/api/devices/assign', {
+                                      method: 'POST',
+                                      headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ mac: device.mac, label: newLabel }),
+                                    });
+                                    setDevices(prev =>
+                                      prev.map(d => (d.mac === device.mac ? { ...d, label: newLabel } : d))
+                                    );
+                                    toast('AP association updated', 'success');
+                                  } catch {
+                                    toast('Failed to assign AP', 'error');
+                                  }
+                                }}
+                                className="px-1.5 py-0.5 rounded bg-zinc-900 border border-white/[0.08] hover:border-white/[0.18] text-xs text-zinc-300 font-mono outline-none cursor-pointer"
+                              >
+                                <option value="" className="bg-[#111114] text-zinc-500">
+                                  Auto (Unassigned)
+                                </option>
+                                {routers.map(r => (
+                                  <option key={r.id} value={r.label} className="bg-[#111114] text-zinc-200">
+                                    {r.label} ({r.ip})
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="px-3 py-1.5 whitespace-nowrap">
+                              <span className="text-xs font-mono text-zinc-400">
+                                {formatDistanceIST(device.last_seen)}
                               </span>
                             </td>
-                            <td className="px-3.5 py-2">
-                              <span className="text-xs font-mono text-zinc-400 uppercase">
-                                {h.mac}
-                              </span>
+                            <td className="px-3 py-1.5 whitespace-nowrap">
+                              <button
+                                onClick={() => {
+                                  setEditingDevice(device);
+                                  setEditNickname(device.label || device.hostname || '');
+                                }}
+                                className="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
+                                title="Edit device label"
+                              >
+                                <Edit3 size={11} />
+                              </button>
                             </td>
                           </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              /* Lease History Tab */
+              <div className="overflow-x-auto flex-1 overflow-y-auto custom-scrollbar">
+                <table className="w-full text-left border-collapse min-w-[600px]">
+                  <thead className="sticky top-0 bg-zinc-900/90 backdrop-blur-md z-10 border-b border-white/[0.08]">
+                    <tr>
+                      {['Timestamp (IST)', 'Device / Hostname', 'IP Address', 'MAC Address'].map(h => (
+                        <th
+                          key={h}
+                          className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono"
+                        >
+                          {h}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/[0.04]">
+                    {history.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="text-center py-16 text-xs text-zinc-500 font-mono">
+                          No IP lease history recorded yet
+                        </td>
+                      </tr>
+                    ) : (
+                      history.map((h, i) => (
+                        <tr key={i} className="hover:bg-zinc-900/40">
+                          <td className="px-3 py-1.5 text-xs font-mono text-zinc-400">
+                            {formatIST(h.timestamp, 'yyyy-MM-dd HH:mm:ss')}
+                          </td>
+                          <td className="px-3 py-1.5 max-w-[200px]">
+                            <div className="flex flex-col">
+                              <span className="text-xs font-medium text-zinc-200 truncate">
+                                {h.hostname || h.ip}
+                              </span>
+                              {h.vendor && (
+                                <span className="text-[9.5px] text-zinc-500 truncate font-mono">
+                                  {h.vendor}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-3 py-1.5">
+                            <span className="text-xs font-mono text-zinc-200">
+                              {h.ip}
+                            </span>
+                          </td>
+                          <td className="px-3 py-1.5">
+                            <span className="text-xs font-mono text-zinc-400 uppercase">
+                              {h.mac}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
               </div>
             )}
-          </>
+          </div>
         )}
       </div>
 
@@ -489,11 +460,11 @@ export default function DevicesPage() {
               </button>
             </div>
             <div className="space-y-1">
-              <span className="text-[10px] font-mono text-zinc-500 uppercase block">Host IP / MAC</span>
+              <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">Host IP / MAC</span>
               <span className="text-xs font-mono text-zinc-300 block">{editingDevice.ip} · {editingDevice.mac}</span>
             </div>
             <div className="space-y-1">
-              <label className="text-[10px] font-mono text-zinc-400 uppercase block">Custom Nickname / Label</label>
+              <label className="text-[9.5px] font-mono text-zinc-400 uppercase block">Custom Nickname / Label</label>
               <input
                 type="text"
                 autoFocus
