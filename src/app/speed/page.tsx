@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   AreaChart,
   Area,
@@ -82,6 +83,9 @@ function CustomTooltip({
 }
 
 export default function SpeedPage() {
+  const searchParams = useSearchParams();
+  const autorunFired = useRef(false);
+
   const [results, setResults] = useState<SpeedResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [timeRange, setTimeRange] = useState<TimeRange>('7d');
@@ -117,6 +121,16 @@ export default function SpeedPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchResults();
   }, [fetchResults]);
+
+  // Auto-trigger from Ctrl+K "Run Speed Test Now" command
+  useEffect(() => {
+    if (searchParams.get('autorun') === '1' && !autorunFired.current && !running) {
+      autorunFired.current = true;
+      // Small delay so the page paints first
+      setTimeout(() => triggerSpeedTest(), 400);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   async function triggerSpeedTest() {
     setRunning(true);

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Search,
@@ -13,7 +13,7 @@ import {
   RefreshCw,
   Download,
   Zap,
-  PanelLeft,
+  Settings,
   X,
   ArrowRight,
   Server,
@@ -26,111 +26,56 @@ type CommandItem = {
   subtitle?: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
   group: 'Navigation' | 'Actions' | 'Devices';
-  onSelect: () => void;
+  onSelect: () => void | Promise<void>;
   shortcut?: string;
   badge?: string;
 };
 
+type GroupedRow =
+  | { kind: 'header'; group: string; key: string }
+  | { kind: 'item'; item: CommandItem; flatIdx: number };
+
 export function CommandPalette() {
-  const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState('');
+  const [open, setOpen]           = useState(false);
+  const [query, setQuery]         = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [devices, setDevices] = useState<Array<{ ip: string; mac: string; hostname: string; vendor: string; label: string }>>([]);
-  const router = useRouter();
+  const [devices, setDevices]     = useState<Array<{ ip: string; mac: string; hostname: string; vendor: string; label: string }>>([]);
+
+  const listRef   = useRef<HTMLDivElement>(null);
+  const inputRef  = useRef<HTMLInputElement>(null);
+  const router    = useRouter();
   const { toast } = useToast();
 
-  // Keyboard shortcut listener for ⌘K / Ctrl+K
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setOpen(prev => !prev);
-      } else if (e.key === 'Escape' && open) {
-        e.preventDefault();
-        setOpen(false);
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open]);
-
-  // Fetch devices when palette opens
-  useEffect(() => {
-    if (open) {
-      setQuery('');
-      setSelectedIndex(0);
-      fetch('/api/devices')
-        .then(r => r.json())
-        .then(data => {
-          if (Array.isArray(data)) setDevices(data);
-        })
-        .catch(() => {});
-    }
-  }, [open]);
-
-  const runAction = (action: () => void) => {
+  // ── Close helper ──────────────────────────────────────────────────────────
+  const close = useCallback(() => {
     setOpen(false);
-    action();
-  };
+    setQuery('');
+    setSelectedIndex(0);
+  }, []);
 
+  // ── Fetch devices when palette opens ─────────────────────────────────────
+  useEffect(() => {
+    if (!open) return;
+    setQuery('');
+    setSelectedIndex(0);
+    fetch('/api/devices')
+      .then(r => r.json())
+      .then(data => { if (Array.isArray(data)) setDevices(data); })
+      .catch(() => {});
+  }, [open]);
+
+  // ── Nav items ─────────────────────────────────────────────────────────────
   const navItems: CommandItem[] = useMemo(() => [
-    {
-      id: 'nav-overview',
-      title: 'Overview Dashboard',
-      subtitle: 'Live health, latency history and node status',
-      icon: Activity,
-      group: 'Navigation',
-      shortcut: '⌘1',
-      onSelect: () => router.push('/'),
-    },
-    {
-      id: 'nav-topology',
-      title: 'Network Topology Map',
-      subtitle: 'Visual mesh layout and client device associations',
-      icon: Network,
-      group: 'Navigation',
-      shortcut: '⌘2',
-      onSelect: () => router.push('/topology'),
-    },
-    {
-      id: 'nav-traffic',
-      title: 'DNS Traffic Stream',
-      subtitle: 'Real-time domain query interception and logs',
-      icon: Globe,
-      group: 'Navigation',
-      shortcut: '⌘3',
-      onSelect: () => router.push('/traffic'),
-    },
-    {
-      id: 'nav-devices',
-      title: 'Connected Devices',
-      subtitle: 'Host inventory, IP leases, and AP assignments',
-      icon: Cpu,
-      group: 'Navigation',
-      shortcut: '⌘4',
-      onSelect: () => router.push('/devices'),
-    },
-    {
-      id: 'nav-speed',
-      title: 'Speed & Bandwidth',
-      subtitle: 'Throughput benchmarks and live speed tests',
-      icon: Gauge,
-      group: 'Navigation',
-      shortcut: '⌘5',
-      onSelect: () => router.push('/speed'),
-    },
-    {
-      id: 'nav-logs',
-      title: 'Outage & Incident Logs',
-      subtitle: 'Downtime history and audit logs',
-      icon: FileText,
-      group: 'Navigation',
-      shortcut: '⌘6',
-      onSelect: () => router.push('/logs'),
-    },
+    { id: 'nav-overview',  title: 'Overview Dashboard',       subtitle: 'Live health, latency and node connectivity',    icon: Activity, group: 'Navigation', shortcut: '⌘1', onSelect: () => router.push('/') },
+    { id: 'nav-topology',  title: 'Network Topology Map',     subtitle: 'Visual mesh layout and device associations',    icon: Network,  group: 'Navigation', shortcut: '⌘2', onSelect: () => router.push('/topology') },
+    { id: 'nav-traffic',   title: 'DNS Traffic Stream',       subtitle: 'Real-time domain query interception',           icon: Globe,    group: 'Navigation', shortcut: '⌘3', onSelect: () => router.push('/traffic') },
+    { id: 'nav-devices',   title: 'Connected Devices',        subtitle: 'Host inventory, IP leases, live QoS data',      icon: Cpu,      group: 'Navigation', shortcut: '⌘4', onSelect: () => router.push('/devices') },
+    { id: 'nav-speed',     title: 'Speed & Bandwidth',        subtitle: 'Throughput benchmarks and speed test history',  icon: Gauge,    group: 'Navigation', shortcut: '⌘5', onSelect: () => router.push('/speed') },
+    { id: 'nav-logs',      title: 'Outage & Incident Logs',   subtitle: 'Downtime history and audit trail',              icon: FileText, group: 'Navigation', shortcut: '⌘6', onSelect: () => router.push('/logs') },
+    { id: 'nav-settings',  title: 'Settings',                 subtitle: 'Credentials, ping monitors, alert config',     icon: Settings, group: 'Navigation', shortcut: '⌘7', onSelect: () => router.push('/settings') },
   ], [router]);
 
+  // ── Action items ──────────────────────────────────────────────────────────
   const actionItems: CommandItem[] = useMemo(() => [
     {
       id: 'action-scan',
@@ -139,48 +84,51 @@ export function CommandPalette() {
       icon: RefreshCw,
       group: 'Actions',
       onSelect: async () => {
-        toast('ARP scan initiated...', 'info');
+        toast('ARP scan initiated…', 'info');
         try {
-          await fetch('/api/devices/scan', { method: 'POST' });
-          toast('Network scan completed', 'success');
+          const res = await fetch('/api/devices/scan', { method: 'POST' });
+          if (res.ok) toast('Network scan completed', 'success');
+          else toast('Scan request failed', 'error');
         } catch {
-          toast('Scan failed', 'error');
+          toast('Scan failed — worker unreachable', 'error');
         }
       },
     },
     {
       id: 'action-speedtest',
-      title: 'Run On-demand Speed Test',
-      subtitle: 'Start live Ookla throughput benchmark',
+      title: 'Run Speed Test Now',
+      subtitle: 'Navigate to Speed page and auto-start Ookla benchmark',
       icon: Zap,
       group: 'Actions',
-      onSelect: () => {
-        router.push('/speed');
-      },
+      onSelect: () => router.push('/speed?autorun=1'),
     },
     {
       id: 'action-export',
-      title: 'Export Outages as CSV',
-      subtitle: 'Download downtime log report',
+      title: 'Export Outage Log as CSV',
+      subtitle: 'Download downtime report to your device',
       icon: Download,
       group: 'Actions',
       onSelect: async () => {
         try {
           const res = await fetch('/api/outages');
+          if (!res.ok) throw new Error();
           const data = await res.json();
-          if (Array.isArray(data) && data.length > 0) {
-            const header = 'Router,IP,Started At,Ended At,Duration (s)\n';
-            const rows = data.map(o => `"${o.router_label}",${o.router_ip},${o.started_at},${o.ended_at || 'Ongoing'},${o.duration_seconds}`).join('\n');
-            const blob = new Blob([header + rows], { type: 'text/csv' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `netsat-outages.csv`;
-            a.click();
-            toast('Outages CSV exported', 'success');
-          } else {
+          if (!Array.isArray(data) || data.length === 0) {
             toast('No outage records to export', 'info');
+            return;
           }
+          const header = 'Router,IP,Started At,Ended At,Duration (s)\n';
+          const rows = data
+            .map((o: any) => `"${o.router_label}",${o.router_ip},${o.started_at},${o.ended_at || 'Ongoing'},${o.duration_seconds}`)
+            .join('\n');
+          const blob = new Blob([header + rows], { type: 'text/csv' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'netsat-outages.csv';
+          a.click();
+          URL.revokeObjectURL(url);
+          toast('Outages CSV exported', 'success');
         } catch {
           toast('Export failed', 'error');
         }
@@ -188,108 +136,195 @@ export function CommandPalette() {
     },
   ], [router, toast]);
 
-  const deviceItems: CommandItem[] = useMemo(() => {
-    return devices.map(d => ({
-      id: `dev-${d.mac}`,
-      title: d.hostname || d.label || d.ip,
-      subtitle: `${d.ip} · ${d.mac} ${d.vendor ? `· ${d.vendor}` : ''}`,
-      icon: Server,
-      group: 'Devices',
-      badge: d.label || undefined,
-      onSelect: () => {
-        router.push(`/devices`);
-      },
-    }));
-  }, [devices, router]);
+  // ── Device items ──────────────────────────────────────────────────────────
+  const deviceItems: CommandItem[] = useMemo(() => devices.map(d => ({
+    id: `dev-${d.mac}`,
+    title: d.label || d.hostname || d.ip,
+    subtitle: `${d.ip} · ${d.mac}${d.vendor ? ` · ${d.vendor}` : ''}`,
+    icon: Server,
+    group: 'Devices' as const,
+    badge: d.label && d.hostname ? d.hostname : undefined,
+    onSelect: () => router.push(`/devices?highlight=${encodeURIComponent(d.mac)}`),
+  })), [devices, router]);
 
-  const allItems = useMemo(() => {
-    const combined = [...navItems, ...actionItems, ...deviceItems];
-    if (!query.trim()) return combined;
+  // ── Filtered + grouped list ───────────────────────────────────────────────
+  const { rows, flatItems } = useMemo(() => {
+    const all = [...navItems, ...actionItems, ...deviceItems];
+    const filtered = query.trim()
+      ? all.filter(it =>
+          it.title.toLowerCase().includes(query.toLowerCase()) ||
+          (it.subtitle?.toLowerCase().includes(query.toLowerCase()))
+        )
+      : all;
 
-    const q = query.toLowerCase().trim();
-    return combined.filter(item =>
-      item.title.toLowerCase().includes(q) ||
-      (item.subtitle && item.subtitle.toLowerCase().includes(q))
-    );
+    const result: GroupedRow[] = [];
+    let lastGroup = '';
+    let flatIdx = 0;
+    for (const item of filtered) {
+      if (item.group !== lastGroup) {
+        result.push({ kind: 'header', group: item.group, key: `hdr-${item.group}` });
+        lastGroup = item.group;
+      }
+      result.push({ kind: 'item', item, flatIdx });
+      flatIdx++;
+    }
+    return { rows: result, flatItems: filtered };
   }, [navItems, actionItems, deviceItems, query]);
 
-  // Handle arrow key navigation
+  // ── Clamp selectedIndex when list shrinks ─────────────────────────────────
   useEffect(() => {
-    const handleNavigation = (e: KeyboardEvent) => {
-      if (!open || allItems.length === 0) return;
+    if (flatItems.length === 0) {
+      setSelectedIndex(0);
+    } else {
+      setSelectedIndex(prev => Math.min(prev, flatItems.length - 1));
+    }
+  }, [flatItems.length]);
+
+  // ── Scroll selected row into view ─────────────────────────────────────────
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>('[data-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [selectedIndex]);
+
+  // ── SINGLE unified keydown handler ───────────────────────────────────────
+  // Using a ref for selectedIndex and flatItems so we always have the current
+  // value without needing to re-register the listener on every change.
+  const selectedIndexRef = useRef(selectedIndex);
+  const flatItemsRef     = useRef(flatItems);
+  const openRef          = useRef(open);
+
+  useEffect(() => { selectedIndexRef.current = selectedIndex; }, [selectedIndex]);
+  useEffect(() => { flatItemsRef.current = flatItems; }, [flatItems]);
+  useEffect(() => { openRef.current = open; }, [open]);
+
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const mod = e.metaKey || e.ctrlKey;
+
+      // Toggle open with ⌘K / Ctrl+K (always registered)
+      if (mod && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setOpen(prev => !prev);
+        return;
+      }
+
+      // Everything below only when palette is open
+      if (!openRef.current) return;
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+        return;
+      }
+
+      const items = flatItemsRef.current;
+      if (items.length === 0) return;
 
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setSelectedIndex(prev => (prev + 1) % allItems.length);
+        setSelectedIndex(prev => (prev + 1) % items.length);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setSelectedIndex(prev => (prev - 1 + allItems.length) % allItems.length);
+        setSelectedIndex(prev => (prev - 1 + items.length) % items.length);
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        const selected = allItems[selectedIndex];
+        const selected = items[selectedIndexRef.current];
         if (selected) {
-          runAction(selected.onSelect);
+          close();
+          selected.onSelect();
         }
       }
     };
 
-    window.addEventListener('keydown', handleNavigation);
-    return () => window.removeEventListener('keydown', handleNavigation);
-  }, [open, allItems, selectedIndex]);
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  // Intentionally empty deps — we use refs to avoid stale closures
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [close]);
+
+  // ── Focus input when opened ───────────────────────────────────────────────
+  useEffect(() => {
+    if (open) {
+      // Defer to next frame so the element is visible
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  }, [open]);
 
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-20 px-4">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[18vh] px-4">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/70 backdrop-blur-xs transition-opacity"
-        onClick={() => setOpen(false)}
+        className="fixed inset-0 bg-black/65 backdrop-blur-sm"
+        onClick={close}
       />
 
-      {/* Palette Modal */}
-      <div className="relative w-full max-w-lg bg-[#111114] border border-white/[0.12] rounded-lg shadow-2xl overflow-hidden z-10 animate-fade-in flex flex-col max-h-[460px]">
-        {/* Search Header */}
-        <div className="flex items-center gap-2.5 px-3.5 py-3 border-b border-white/[0.08] bg-zinc-900/60">
-          <Search size={15} className="text-zinc-500 shrink-0" />
+      {/* Modal */}
+      <div className="relative w-full max-w-[520px] bg-[#111114] border border-white/[0.11] rounded-xl shadow-2xl overflow-hidden z-10 animate-fade-in flex flex-col max-h-[500px]">
+
+        {/* Search */}
+        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-white/[0.07]">
+          <Search size={14} className="text-zinc-500 shrink-0" />
           <input
+            ref={inputRef}
             type="text"
-            autoFocus
-            placeholder="Type a command, page, or search host..."
+            placeholder="Search pages, actions or devices…"
             value={query}
             onChange={e => {
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            className="w-full bg-transparent text-sm text-zinc-100 placeholder-zinc-500 outline-none font-sans"
+            className="flex-1 bg-transparent text-sm text-zinc-100 placeholder-zinc-600 outline-none font-sans"
           />
-          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono text-zinc-500 bg-zinc-800 border border-white/[0.06] shrink-0">
+          {query && (
+            <button
+              onClick={() => { setQuery(''); setSelectedIndex(0); inputRef.current?.focus(); }}
+              className="text-zinc-600 hover:text-zinc-400 cursor-pointer transition-colors"
+            >
+              <X size={13} />
+            </button>
+          )}
+          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono text-zinc-600 bg-zinc-900 border border-white/[0.06] shrink-0">
             ESC
           </span>
         </div>
 
-        {/* Results List */}
-        <div className="overflow-y-auto p-1.5 custom-scrollbar divide-y divide-white/[0.02]">
-          {allItems.length === 0 ? (
-            <div className="py-12 text-center text-xs font-mono text-zinc-500">
-              No matching commands or devices found
+        {/* List */}
+        <div ref={listRef} className="overflow-y-auto flex-1 p-1.5 custom-scrollbar">
+          {flatItems.length === 0 ? (
+            <div className="py-14 text-center text-xs font-mono text-zinc-600">
+              No results for &ldquo;{query}&rdquo;
             </div>
           ) : (
-            allItems.map((item, idx) => {
-              const isSelected = idx === selectedIndex;
+            rows.map(row => {
+              if (row.kind === 'header') {
+                return (
+                  <div key={row.key} className="px-3 pt-3 pb-1.5 first:pt-1.5">
+                    <span className="text-[9.5px] font-bold text-zinc-600 uppercase tracking-widest">
+                      {row.group}
+                    </span>
+                  </div>
+                );
+              }
+
+              const { item, flatIdx } = row;
+              const isSelected = flatIdx === selectedIndex;
               const Icon = item.icon;
 
               return (
                 <div
                   key={item.id}
-                  onClick={() => runAction(item.onSelect)}
-                  onMouseEnter={() => setSelectedIndex(idx)}
-                  className={`flex items-center justify-between gap-3 px-3 py-2 rounded cursor-pointer transition-colors ${
+                  data-selected={isSelected}
+                  onClick={() => { close(); item.onSelect(); }}
+                  onMouseEnter={() => setSelectedIndex(flatIdx)}
+                  className={`flex items-center justify-between gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
                     isSelected ? 'bg-zinc-800 text-white' : 'text-zinc-300 hover:bg-zinc-900/60'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon size={14} className={isSelected ? 'text-white' : 'text-zinc-400'} />
+                    <div className={`p-1 rounded-md shrink-0 ${isSelected ? 'bg-zinc-700' : 'bg-zinc-900'}`}>
+                      <Icon size={13} className={isSelected ? 'text-zinc-100' : 'text-zinc-400'} />
+                    </div>
                     <div className="min-w-0">
                       <span className="text-xs font-medium truncate block leading-tight">
                         {item.title}
@@ -304,16 +339,14 @@ export function CommandPalette() {
 
                   <div className="flex items-center gap-1.5 shrink-0">
                     {item.badge && (
-                      <span className="px-1.5 py-0.5 rounded text-[9.5px] font-mono bg-zinc-900 text-zinc-400 border border-white/[0.06]">
+                      <span className="px-1.5 py-0.5 rounded text-[9.5px] font-mono bg-zinc-900 text-zinc-500 border border-white/[0.06]">
                         {item.badge}
                       </span>
                     )}
                     {item.shortcut && (
-                      <span className="text-[10px] font-mono text-zinc-500">
-                        {item.shortcut}
-                      </span>
+                      <span className="text-[10px] font-mono text-zinc-600">{item.shortcut}</span>
                     )}
-                    {isSelected && <ArrowRight size={11} className="text-zinc-400" />}
+                    {isSelected && <ArrowRight size={11} className="text-zinc-500" />}
                   </div>
                 </div>
               );
@@ -321,13 +354,14 @@ export function CommandPalette() {
           )}
         </div>
 
-        {/* Footer info bar */}
-        <div className="px-3.5 py-2 border-t border-white/[0.06] bg-zinc-900/40 flex items-center justify-between text-[10.5px] font-mono text-zinc-500">
+        {/* Footer */}
+        <div className="px-4 py-2 border-t border-white/[0.05] bg-zinc-900/30 flex items-center justify-between text-[10px] font-mono text-zinc-600">
           <div className="flex items-center gap-3">
             <span>↑↓ Navigate</span>
             <span>↵ Select</span>
+            <span>Esc Dismiss</span>
           </div>
-          <span>NetSat Pro</span>
+          <span className="text-zinc-700">{flatItems.length} result{flatItems.length !== 1 ? 's' : ''}</span>
         </div>
       </div>
     </div>
