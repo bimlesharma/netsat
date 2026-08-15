@@ -15,6 +15,8 @@ import {
   Globe,
   PanelLeftClose,
   PanelLeft,
+  Maximize,
+  Minimize,
 } from 'lucide-react';
 import { useGlobalShortcuts } from '@/lib/use-keyboard-shortcuts';
 
@@ -31,8 +33,9 @@ export function Sidebar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Enable global ⌘1-⌘6 keyboard shortcuts
+  // Enable global ⌘1-⌘6 and ⌘B keyboard shortcuts
   useGlobalShortcuts();
 
   useEffect(() => {
@@ -40,6 +43,26 @@ export function Sidebar() {
     if (saved !== null) {
       setCollapsed(saved === 'true');
     }
+
+    const handleToggle = () => {
+      setCollapsed(prev => {
+        const next = !prev;
+        localStorage.setItem('netsat_sidebar_collapsed', String(next));
+        return next;
+      });
+    };
+
+    const handleFullscreenChange = () => {
+      setIsFullscreen(Boolean(document.fullscreenElement));
+    };
+
+    window.addEventListener('toggle-sidebar', handleToggle);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+
+    return () => {
+      window.removeEventListener('toggle-sidebar', handleToggle);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    };
   }, []);
 
   const toggleCollapsed = () => {
@@ -48,6 +71,16 @@ export function Sidebar() {
       localStorage.setItem('netsat_sidebar_collapsed', String(next));
       return next;
     });
+  };
+
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else {
+      if (document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
   };
 
   // Close mobile drawer on route change
@@ -199,11 +232,11 @@ export function Sidebar() {
           collapsed ? 'w-13' : 'w-48'
         }`}
       >
-        {/* Brand Header */}
+        {/* Brand Header: 1:1 Horizontal Alignment with TopBar (h-10) */}
         <div className={`h-10 border-b border-white/[0.08] flex items-center shrink-0 ${
-          collapsed ? 'justify-center px-1.5' : 'justify-between px-3'
+          collapsed ? 'justify-center px-1.5' : 'justify-start px-3'
         }`}>
-          <Link href="/" className="flex items-center gap-2 no-underline min-w-0">
+          <Link href="/" className="flex items-center gap-2 no-underline min-w-0" title="NetSat Overview">
             <div className="w-6 h-6 rounded bg-zinc-800/90 border border-white/[0.1] flex items-center justify-center text-white shrink-0">
               <Wifi size={13} />
             </div>
@@ -213,41 +246,71 @@ export function Sidebar() {
               </span>
             )}
           </Link>
-
-          {!collapsed && (
-            <button
-              onClick={toggleCollapsed}
-              className="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
-              title="Collapse sidebar"
-              aria-label="Collapse sidebar"
-            >
-              <PanelLeftClose size={14} />
-            </button>
-          )}
         </div>
 
         {/* Navigation Items */}
         {renderNavLinks(collapsed)}
 
-        {/* Footer Unified Status & Rail Toggle */}
+        {/* Footer Unified Status, Fullscreen Toggle & Rail Toggle */}
         <div className="p-1.5 border-t border-white/[0.08] shrink-0">
           {!collapsed ? (
-            <div className="px-2 py-1 rounded bg-zinc-900/40 border border-white/[0.04] flex items-center justify-between text-[10.5px] font-mono">
+            <div className="flex items-center justify-between gap-1 pl-2 pr-1 py-0.5 rounded bg-zinc-900/40 border border-white/[0.04] text-[10.5px] font-mono">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                 <span className="text-zinc-400 truncate">Agent 30s</span>
               </div>
-              <span className="text-zinc-500">4 APs</span>
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  onClick={toggleFullscreen}
+                  className="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
+                  title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                  aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                >
+                  {isFullscreen ? <Minimize size={13} /> : <Maximize size={13} />}
+                </button>
+                <button
+                  onClick={toggleCollapsed}
+                  className="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
+                  title="Collapse sidebar (⌘B)"
+                  aria-label="Collapse sidebar (⌘B)"
+                >
+                  <PanelLeftClose size={13} />
+                </button>
+              </div>
             </div>
           ) : (
-            <button
-              onClick={toggleCollapsed}
-              className="w-full flex items-center justify-center p-1.5 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
-              title="Expand sidebar"
-              aria-label="Expand sidebar"
-            >
-              <PanelLeft size={14} />
-            </button>
+            <div className="flex flex-col items-center gap-1">
+              <div className="relative group w-full flex justify-center">
+                <button
+                  onClick={toggleFullscreen}
+                  className="w-full flex items-center justify-center p-1.5 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
+                  title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                  aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                >
+                  {isFullscreen ? <Minimize size={13} /> : <Maximize size={13} />}
+                </button>
+                {/* Floating Tooltip */}
+                <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-50 flex items-center px-2 py-1 rounded-md bg-[#18181b] border border-white/[0.14] text-xs font-mono text-zinc-100 shadow-2xl whitespace-nowrap">
+                  <span>{isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}</span>
+                </div>
+              </div>
+
+              <div className="relative group w-full flex justify-center">
+                <button
+                  onClick={toggleCollapsed}
+                  className="w-full flex items-center justify-center p-1.5 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
+                  title="Expand sidebar (⌘B)"
+                  aria-label="Expand sidebar (⌘B)"
+                >
+                  <PanelLeft size={14} />
+                </button>
+                {/* Floating Tooltip */}
+                <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-50 flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#18181b] border border-white/[0.14] text-xs font-mono text-zinc-100 shadow-2xl whitespace-nowrap">
+                  <span>Expand</span>
+                  <span className="text-[10px] text-zinc-400 bg-zinc-800 px-1 py-0.2 rounded border border-white/[0.08]">⌘B</span>
+                </div>
+              </div>
+            </div>
           )}
         </div>
       </aside>

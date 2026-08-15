@@ -12,7 +12,7 @@ const SHORTCUT_ROUTES: Record<string, string> = {
   '6': '/logs',
 };
 
-export function useGlobalShortcuts() {
+export function useGlobalShortcuts(onToggleSidebar?: () => void) {
   const router = useRouter();
 
   useEffect(() => {
@@ -31,6 +31,12 @@ export function useGlobalShortcuts() {
 
       const isModifier = e.metaKey || e.ctrlKey;
       if (!isModifier) return;
+
+      if (e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent('toggle-sidebar'));
+        return;
+      }
 
       const route = SHORTCUT_ROUTES[e.key];
       if (route) {
