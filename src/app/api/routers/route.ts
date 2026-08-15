@@ -77,8 +77,8 @@ export async function DELETE(req: Request) {
     const { searchParams } = new URL(req.url);
     const ip = searchParams.get('ip');
     
-    if (!ip || ip === '192.168.0.1') {
-      return NextResponse.json({ error: 'Invalid or protected IP' }, { status: 400 });
+    if (!ip) {
+      return NextResponse.json({ error: 'IP is required' }, { status: 400 });
     }
     
     await ensureDbInit();

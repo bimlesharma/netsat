@@ -58,6 +58,8 @@ services:
   adguardhome:
     image: adguard/adguardhome
     container_name: adguardhome
+    profiles:
+      - adguard
     restart: unless-stopped
     volumes:
       - ./adguard/workdir:/opt/adguardhome/work

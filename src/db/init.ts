@@ -142,26 +142,7 @@ export async function initDb() {
     `,
   });
 
-  // Seed the routers if they don't exist
-  const existingRouters = await clickhouse.query({
-    query: 'SELECT count() as count FROM routers',
-    format: 'JSONEachRow',
-  });
-
-  const result = await existingRouters.json<{ count: string }>();
-
-  if (result.length > 0 && parseInt(result[0].count, 10) === 0) {
-    console.log('Seeding initial routers...');
-    await clickhouse.command({
-      query: `
-        INSERT INTO routers (id, ip, label) VALUES
-        (generateUUIDv4(), '192.168.0.1', 'Tenda 301 (Main)'),
-        (generateUUIDv4(), '192.168.0.2', 'D-Link R15 (AP2)'),
-        (generateUUIDv4(), '192.168.0.3', 'TP-Link Archer C50 (AP3)'),
-        (generateUUIDv4(), '192.168.0.4', 'TP-Link Archer C20 (AP4)')
-      `
-    });
-  }
+  // No default routers are seeded — the user adds their own via the UI setup wizard.
 
   console.log('Database schema initialized.');
 }

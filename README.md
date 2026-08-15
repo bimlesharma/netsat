@@ -1,36 +1,67 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Netsat 🛰️
+
+Netsat is a self-hosted, real-time home network monitoring and telemetry dashboard. It helps you keep track of your network's health, discover connected devices, monitor internet speed, and track DNS traffic in one unified interface.
+
+![Netsat Dashboard](https://github.com/user-attachments/assets/placeholder) <!-- Add screenshot here -->
+
+## Features
+
+- **Real-time Ping Monitor**: Continuous ICMP polling of your routers and access points with latency charting.
+- **Outage Detection**: Automatic tracking and logging of UP/DOWN transitions with exact timestamps.
+- **Device Discovery**: ARP scanning and DHCP scraping to automatically discover devices on your LAN.
+- **Scheduled Speed Tests**: Built-in Ookla Speedtest CLI integration to monitor bandwidth trends over time.
+- **DNS Traffic Logs**: Deep integration with AdGuard Home to sync and filter DNS query logs.
+- **Network Topology**: Visual graph of how your devices are connected (if supported by your router).
+- **Discord Alerts**: Optional webhook integration to notify you of outages, speed drops, or new devices.
 
 ## Getting Started
 
-First, run the development server:
+The recommended way to run Netsat is via Docker Compose.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+### Prerequisites
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- Docker and Docker Compose
+- A host machine connected to the subnet you want to monitor (e.g. `192.168.0.x`)
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+### Installation
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/yourusername/netsat.git
+   cd netsat
+   ```
 
-## Learn More
+2. **Configure Environment:**
+   Copy the example environment file and adjust if necessary.
+   ```bash
+   cp .env.example .env
+   ```
+   *(Note: You can leave the defaults in `.env` for the initial run, and configure everything else via the UI later).*
 
-To learn more about Next.js, take a look at the following resources:
+3. **Start the stack:**
+   ```bash
+   docker compose up -d
+   ```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+4. **Complete Setup:**
+   Open [http://localhost:3000](http://localhost:3000) in your browser. Since it's your first run, you'll be greeted by the Setup Wizard.
+   - Enter your subnet (e.g., `192.168.0`).
+   - Add the routers or access points you want to monitor (e.g., `192.168.0.1`).
+   - (Optional) Configure AdGuard Home and Discord alerts.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## AdGuard Home (Optional)
 
-## Deploy on Vercel
+Netsat includes AdGuard Home in its `docker-compose.yml` by default. It runs on ports `53`, `80`, `443`, and its admin UI is exposed on port `3002`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+If you already have a DNS server (like Pi-hole or an existing AdGuard instance), you can remove the `adguardhome` service from `docker-compose.yml` before starting the stack, or use Docker profiles if configured.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Architecture
+
+- **Frontend/Backend**: Next.js (App Router), React, Tailwind CSS
+- **Database**: ClickHouse (optimized for time-series telemetry)
+- **Worker**: Node.js background process for cron jobs (pings, speedtests, ARP scans)
+- **Networking Tools**: `arp-scan`, `ping`, Ookla `speedtest` CLI
+
+## License
+
+MIT

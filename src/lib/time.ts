@@ -1,7 +1,12 @@
 import { formatInTimeZone } from 'date-fns-tz';
 import { formatDistanceToNow } from 'date-fns';
 
-export const TIMEZONE_IST = 'Asia/Kolkata';
+// Default to the system timezone, with fallback to UTC.
+// Override by setting the TZ environment variable.
+export const TIMEZONE = process.env.TZ || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+/** @deprecated Use TIMEZONE instead */
+export const TIMEZONE_IST = TIMEZONE;
 
 /**
  * Parses a timestamp string from ClickHouse/API into a valid Date object in UTC.

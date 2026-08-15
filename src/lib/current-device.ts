@@ -35,7 +35,7 @@ export async function getBrowserLocalIp(): Promise<string | null> {
       pc.onicecandidate = ice => {
         if (!ice || !ice.candidate || !ice.candidate.candidate) return;
         // Search for 192.168.0.X or RFC1918 private IPv4
-        const match = ice.candidate.candidate.match(/\b(192\.168\.\d+\.\d+)\b/);
+        const match = ice.candidate.candidate.match(/\b((?:192\.168|10)\.(\d+\.){1,2}\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+)\b/);
         if (match) {
           clearTimeout(timer);
           try { pc.close(); } catch {}
@@ -61,7 +61,9 @@ export function useCurrentDevice(devices: Array<{ ip: string; mac: string; hostn
       try {
         const res = await fetch('/api/me');
         const data = await res.json();
-        if (data.clientIp && data.clientIp.startsWith('192.168.0.')) {
+        const isPrivate = (ip: string) =>
+          ip.startsWith('192.168.') || ip.startsWith('10.') || /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(ip);
+        if (data.clientIp && isPrivate(data.clientIp)) {
           setCurrentIp(data.clientIp);
           return;
         }
@@ -74,9 +76,11 @@ export function useCurrentDevice(devices: Array<{ ip: string; mac: string; hostn
         return;
       }
 
-      // 3. Fallback: check if accessing via http://192.168.0.X:3000 directly
-      if (typeof window !== 'undefined' && window.location.hostname.startsWith('192.168.0.')) {
-        // If accessed via another IP, keep track
+      // 3. Fallback: check if accessing via LAN IP directly
+      if (typeof window !== 'undefined') {
+        const h = window.location.hostname;
+        const isLanHost = h.startsWith('192.168.') || h.startsWith('10.') || /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(h);
+        if (isLanHost) setCurrentIp(h);
       }
     }
 

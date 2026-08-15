@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   AreaChart,
   Area,
@@ -164,6 +165,7 @@ export default function OverviewPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [timeRange, setTimeRange] = useState<TimeRange>('6h');
   const { toast } = useToast();
+  const router = useRouter();
 
   const fetchAll = useCallback(async () => {
     setIsRefreshing(true);
@@ -176,6 +178,10 @@ export default function OverviewPage() {
       const history: (PingLog & { router_id: string })[] = await historyRes.json();
 
       const activeRouters = Array.isArray(routersData) ? routersData : [];
+      if (activeRouters.length === 0) {
+        router.push('/setup');
+        return;
+      }
       setRouters(activeRouters);
 
       const now = Date.now();

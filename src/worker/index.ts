@@ -233,7 +233,11 @@ function getHostInterfaces(): ArpEntry[] {
   for (const [name, addrs] of Object.entries(ifaces)) {
     if (!addrs) continue;
     for (const addr of addrs) {
-      if (addr.family === 'IPv4' && !addr.internal && addr.address.startsWith('192.168.0.')) {
+      if (
+        addr.family === 'IPv4' &&
+        !addr.internal &&
+        (addr.address.startsWith('192.168.') || addr.address.startsWith('10.') || /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(addr.address))
+      ) {
         list.push({ ip: addr.address, mac: addr.mac.toLowerCase() });
       }
     }
@@ -342,9 +346,13 @@ async function runArpScan() {
 async function runTendaDiscovery() {
   console.log('[tenda] Fetching network DHCP state from Main Router...');
   const routers = await getRouters();
-  const main = routers.find(r => r.ip === '192.168.0.1');
+  // Use the first LAN router in the DB as the Tenda discovery target.
+  // This avoids hardcoding any specific IP.
+  const main = routers.find(r =>
+    r.ip.startsWith('192.168.') || r.ip.startsWith('10.') || /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(r.ip)
+  );
   if (!main) {
-    console.log('[tenda] Main router 192.168.0.1 not found in DB.');
+    console.log('[tenda] No LAN router found in DB — skipping Tenda discovery.');
     return;
   }
   const user = main.admin_user || (await getSetting('router_admin_user')) || 'admin';

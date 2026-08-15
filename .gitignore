@@ -42,4 +42,5 @@ yarn-error.log*
 next-env.d.ts
 
 # AdGuard Home temporary data (logs, databases, downloaded filters)
+adguard/workdir/.host_ip
 adguard/workdir/
