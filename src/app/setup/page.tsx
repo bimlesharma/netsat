@@ -441,6 +441,18 @@ export default function SetupPage() {
     adguard_password: '',
   });
 
+  const [isChecking, setIsChecking] = useState(true);
+
+  useEffect(() => {
+    fetch('/api/setup')
+      .then(res => res.json())
+      .then(data => {
+        if (!data.needsSetup) router.replace('/');
+        else setIsChecking(false);
+      })
+      .catch(() => setIsChecking(false));
+  }, [router]);
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const h = window.location.hostname;
@@ -451,6 +463,10 @@ export default function SetupPage() {
       if (isPrivate) setForm((f) => ({ ...f, subnet: guessSubnet(h) }));
     }
   }, []);
+
+  if (isChecking) {
+    return <div className="min-h-screen bg-[#09090b] flex items-center justify-center"><Loader2 className="animate-spin text-zinc-500" /></div>;
+  }
 
   const indicatorStep =
     step === 'welcome' ? 0 : step === 'network' ? 1 : step === 'routers' ? 2 : 3;

@@ -29,7 +29,7 @@ type RouterRecord = { id: string; ip: string; label: string; admin_user?: string
 
 let cachedRouters: RouterRecord[] | null = null;
 let cachedRoutersAt = 0;
-const ROUTER_CACHE_TTL_MS = 5 * 60 * 1000;
+const ROUTER_CACHE_TTL_MS = 15 * 1000; // 15 seconds
 
 async function getRouters(): Promise<RouterRecord[]> {
   if (cachedRouters && Date.now() - cachedRoutersAt < ROUTER_CACHE_TTL_MS) return cachedRouters;
@@ -232,6 +232,9 @@ function getHostInterfaces(): ArpEntry[] {
   const list: ArpEntry[] = [];
   for (const [name, addrs] of Object.entries(ifaces)) {
     if (!addrs) continue;
+    // Ignore Docker virtual bridge interfaces
+    if (name.startsWith('br-') || name.startsWith('docker') || name.startsWith('veth') || name.startsWith('tailscale')) continue;
+    
     for (const addr of addrs) {
       if (
         addr.family === 'IPv4' &&
