@@ -14,18 +14,40 @@ test.describe.serial('Netsat Comprehensive E2E Suite', () => {
     await expect(page.getByRole('heading', { name: 'Welcome to Netsat' })).toBeVisible();
     await page.getByRole('button', { name: 'Get started' }).click();
 
-    // 2. Network Step
+    // 2. Network Step - Edge Cases
     await expect(page.getByRole('heading', { name: 'Network Configuration' })).toBeVisible();
     const subnetInput = page.getByPlaceholder('192.168.1');
-    await expect(subnetInput).toBeVisible();
+    
+    // Test invalid subnet validation
+    await subnetInput.fill('invalid-subnet');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByText('Enter a valid subnet prefix')).toBeVisible();
+
+    // Fill valid subnet and proceed
     await subnetInput.fill('192.168.0');
     await page.getByRole('button', { name: 'Continue' }).click();
 
-    // 3. Routers Step
+    // 3. Routers Step - Edge Cases
     await expect(page.getByRole('heading', { name: 'Add Monitor Targets' })).toBeVisible();
     const ipInput = page.getByPlaceholder('192.168.0.1');
     const labelInput = page.getByPlaceholder('Main Router');
     
+    // Verify continue button is disabled when there are 0 routers
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
+
+    // Test invalid IP
+    await ipInput.fill('192.168.invalid');
+    await labelInput.fill('Invalid Router');
+    await page.getByRole('button', { name: 'Add target' }).click();
+    await expect(page.getByText('Enter a valid IP address')).toBeVisible();
+
+    // Test missing label
+    await ipInput.fill('192.168.0.1');
+    await labelInput.fill('');
+    await page.getByRole('button', { name: 'Add target' }).click();
+    await expect(page.getByText('Label is required')).toBeVisible();
+    
+    // Valid input
     await ipInput.fill('192.168.0.1');
     await labelInput.fill('Test Main Router');
     await page.getByRole('button', { name: 'Add target' }).click();

@@ -1,27 +1,43 @@
 # Netsat 🛰️
 
-Netsat is a self-hosted, real-time home network monitoring and telemetry dashboard. It helps you keep track of your network's health, discover connected devices, monitor internet speed, and track DNS traffic in one unified interface.
+Netsat is a powerful, self-hosted home network monitoring and telemetry dashboard. It acts as the mission control for your home LAN, providing real-time uptime tracking, device discovery, scheduled bandwidth testing, and DNS traffic analytics via a sleek, modern UI.
 
-![Netsat Dashboard](https://github.com/user-attachments/assets/placeholder) <!-- Add screenshot here -->
+![Netsat Dashboard](https://github.com/user-attachments/assets/placeholder) <!-- Add a screenshot of the dashboard here -->
 
-## Features
+---
 
-- **Real-time Ping Monitor**: Continuous ICMP polling of your routers and access points with latency charting.
+## ✨ Features
+
+- **Real-time Ping Monitor**: Continuously polls your target routers and access points (ICMP) and graphs latency dynamically.
 - **Outage Detection**: Automatic tracking and logging of UP/DOWN transitions with exact timestamps.
-- **Device Discovery**: ARP scanning and DHCP scraping to automatically discover devices on your LAN.
-- **Scheduled Speed Tests**: Built-in Ookla Speedtest CLI integration to monitor bandwidth trends over time.
-- **DNS Traffic Logs**: Deep integration with AdGuard Home to sync and filter DNS query logs.
-- **Network Topology**: Visual graph of how your devices are connected (if supported by your router).
-- **Discord Alerts**: Optional webhook integration to notify you of outages, speed drops, or new devices.
+- **Automated Device Discovery**: Uses ARP scanning and DHCP table scraping to automatically discover devices on your LAN and map your topology.
+- **Scheduled Speed Tests**: Built-in Ookla Speedtest CLI integration to monitor download/upload trends over time.
+- **DNS Traffic Logs**: Deep integration with AdGuard Home to sync and filter DNS query logs securely.
+- **Discord Alerts**: Optional webhook integration to notify you instantly of network outages, severe speed drops, or unrecognized devices joining your network.
+- **Onboarding Wizard**: Frictionless UI-driven setup wizard that automatically discovers your subnet on the first run. No config file editing is required to add routers!
 
-## Getting Started
+---
 
-The recommended way to run Netsat is via Docker Compose.
+## 🏗️ Architecture
+
+Netsat is built with a modern, high-performance stack tailored for rapid time-series data handling:
+
+- **Frontend/Backend APIs**: Next.js 16 (App Router), React 19, Tailwind CSS v4, and Recharts.
+- **Database**: ClickHouse — optimized heavily for time-series telemetry and lightning-fast analytical queries.
+- **Background Worker**: A standalone Node.js process that handles asynchronous cron jobs (pings, speedtests, ARP scans) via `host` networking.
+- **Core Networking Tools**: Native integrations with `arp-scan`, `ping`, and the Ookla `speedtest` CLI.
+
+---
+
+## 🚀 Getting Started
+
+The recommended and easiest way to run Netsat is via Docker Compose.
 
 ### Prerequisites
 
-- Docker and Docker Compose
-- A host machine connected to the subnet you want to monitor (e.g. `192.168.0.x`)
+- Docker and Docker Compose installed.
+- A host machine connected to the subnet you want to monitor (e.g., `192.168.0.x`).
+- Port `3000` available on the host machine.
 
 ### Installation
 
@@ -32,36 +48,89 @@ The recommended way to run Netsat is via Docker Compose.
    ```
 
 2. **Configure Environment:**
-   Copy the example environment file and adjust if necessary.
+   Copy the example environment file. The default values are perfectly fine for an initial run.
    ```bash
    cp .env.example .env
    ```
-   *(Note: You can leave the defaults in `.env` for the initial run, and configure everything else via the UI later).*
 
-3. **Start the stack:**
+3. **Start the application:**
    ```bash
    docker compose up -d
    ```
 
-4. **Complete Setup:**
-   Open [http://localhost:3000](http://localhost:3000) in your browser. Since it's your first run, you'll be greeted by the Setup Wizard.
-   - Enter your subnet (e.g., `192.168.0`).
-   - Add the routers or access points you want to monitor (e.g., `192.168.0.1`).
-   - (Optional) Configure AdGuard Home and Discord alerts.
+4. **Run the Setup Wizard:**
+   Open [http://localhost:3000](http://localhost:3000) in your web browser. 
+   
+   Because this is your first time starting Netsat, you will be automatically redirected to the **Setup Wizard**. The wizard will guide you through:
+   - Defining your subnet prefix (e.g., `192.168.0`).
+   - Adding your gateway router and secondary access points to the monitor list.
+   - Configuring optional integrations like Discord webhooks and AdGuard credentials.
 
-## AdGuard Home (Optional)
+Once finished, the background worker will instantly begin pinging your targets and mapping your network!
 
-Netsat includes AdGuard Home in its `docker-compose.yml` by default. It runs on ports `53`, `80`, `443`, and its admin UI is exposed on port `3002`.
+---
 
-If you already have a DNS server (like Pi-hole or an existing AdGuard instance), you can remove the `adguardhome` service from `docker-compose.yml` before starting the stack, or use Docker profiles if configured.
+## 🛡️ AdGuard Home Integration
 
-## Architecture
+Netsat is tightly integrated with AdGuard Home to provide DNS traffic analytics and query logs. 
 
-- **Frontend/Backend**: Next.js (App Router), React, Tailwind CSS
-- **Database**: ClickHouse (optimized for time-series telemetry)
-- **Worker**: Node.js background process for cron jobs (pings, speedtests, ARP scans)
-- **Networking Tools**: `arp-scan`, `ping`, Ookla `speedtest` CLI
+If you do **not** already have a DNS sinkhole running on your network, Netsat includes AdGuard Home bundled in its `docker-compose.yml`. However, it is hidden behind a Docker profile to avoid port conflicts (port 53) on existing setups.
 
-## License
+**To start Netsat with AdGuard Home:**
+```bash
+docker compose --profile adguard up -d
+```
+*AdGuard Home will be available on port `3002`.*
 
-MIT
+If you already use Pi-hole or your own standalone AdGuard Home instance, you can simply run `docker compose up -d` without the profile and link your existing AdGuard instance via the Settings UI.
+
+---
+
+## 🛠️ Configuration & Environment Variables
+
+While almost all configuration happens dynamically inside the Web UI Settings panel, a few core backend parameters remain in `.env`:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CLICKHOUSE_HOST` | `http://clickhouse:8123` | Internal Docker hostname for the database. |
+| `CLICKHOUSE_USER` | `netsat` | Database user. |
+| `CLICKHOUSE_PASSWORD`| `netsat123` | Database password. |
+| `TZ` | *(System Local)* | Optional timezone override for logs (e.g., `America/New_York`). |
+
+---
+
+## 👨‍💻 Development & Testing
+
+If you want to contribute or modify the codebase, you can run the development server locally. 
+
+### Start the dependencies
+Spin up the ClickHouse database and background worker:
+```bash
+docker compose up clickhouse worker -d
+```
+
+### Start the Next.js Dev Server
+```bash
+npm install
+npm run dev
+```
+
+### Running Automated Tests
+Netsat uses **Playwright** for End-to-End testing. The test suite automatically truncates the database and rapidly runs through the First-time Setup Wizard, verifying UI rendering and state management across all pages.
+
+```bash
+# Clear the test database
+curl -X POST -u netsat:netsat123 "http://localhost:8123/" -d 'TRUNCATE TABLE routers'
+
+# Run the test suite
+npx playwright test
+
+# Or run with a visible browser
+npx playwright test --headed
+```
+
+---
+
+## 📝 License
+
+This project is licensed under the MIT License.
