@@ -9,7 +9,7 @@ export async function GET() {
     await ensureDbInit();
     const result = await clickhouse.query({
       query: `
-        SELECT mac, ip, hostname, vendor, label, first_seen, last_seen
+        SELECT mac, ip, hostname, vendor, label, download_speed, upload_speed, download_limit, upload_limit, conn_type, first_seen, last_seen
         FROM devices FINAL
         ORDER BY last_seen DESC
       `,

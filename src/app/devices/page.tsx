@@ -8,6 +8,15 @@ import { useCurrentDevice } from '@/lib/current-device';
 import { useToast } from '@/components/ui/toast';
 import { useTopBar, TopBarActions } from '@/lib/topbar-context';
 
+function formatSpeed(speedStr?: string) {
+  if (!speedStr) return '0 KB/s';
+  const val = parseFloat(speedStr);
+  if (isNaN(val)) return speedStr;
+  if (val >= 1024) return (val / 1024).toFixed(2) + ' MB/s';
+  if (val === 0) return '0 KB/s';
+  return val.toFixed(0) + ' KB/s';
+}
+
 type Device = {
   mac: string;
   ip: string;
@@ -16,6 +25,11 @@ type Device = {
   label: string;
   first_seen: string;
   last_seen: string;
+  download_speed?: string;
+  upload_speed?: string;
+  download_limit?: string;
+  upload_limit?: string;
+  conn_type?: string;
 };
 
 type DeviceHistory = {
@@ -36,6 +50,7 @@ export default function DevicesPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [editingDevice, setEditingDevice] = useState<Device | null>(null);
   const [editNickname, setEditNickname] = useState('');
+  const [liveQos, setLiveQos] = useState<Record<string, any>>({});
 
   const { searchQuery } = useTopBar();
   const { currentIp, isCurrentDevice } = useCurrentDevice(devices);
@@ -71,6 +86,28 @@ export default function DevicesPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchDevices();
     const iv = setInterval(fetchDevices, 30_000);
+    return () => clearInterval(iv);
+  }, []);
+
+  useEffect(() => {
+    const fetchQos = async () => {
+      try {
+        const res = await fetch('/api/tenda/qos');
+        if (res.ok) {
+          const data = await res.json();
+          const qosMap: Record<string, any> = {};
+          for (const item of (data?.onlineList || [])) {
+            const mac = (item.qosListMac || item.mac || '').toLowerCase();
+            if (mac) qosMap[mac] = item;
+          }
+          setLiveQos(qosMap);
+        }
+      } catch (e) {
+        // ignore polling errors
+      }
+    };
+    fetchQos();
+    const iv = setInterval(fetchQos, 3000);
     return () => clearInterval(iv);
   }, []);
 
@@ -157,7 +194,7 @@ export default function DevicesPage() {
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {loading ? (
           <div className="flex-1 min-h-0">
-            <TableSkeleton rows={12} cols={6} />
+            <TableSkeleton rows={12} cols={9} />
           </div>
         ) : (
           <div className="surface-card flex-1 min-h-0 flex flex-col overflow-hidden animate-fade-in">
@@ -239,7 +276,7 @@ export default function DevicesPage() {
                 <table className="w-full text-left border-collapse min-w-[700px]">
                   <thead className="sticky top-0 bg-zinc-900/90 backdrop-blur-md z-10 border-b border-white/[0.08]">
                     <tr>
-                      {['Status', 'IP Address', 'MAC Address', 'Device / Vendor', 'Connected AP', 'Last Seen', 'Actions'].map(h => (
+                      {['Status', 'IP Address', 'MAC Address', 'Device / Vendor', 'Connected AP', 'Data Usage', 'Type', 'Last Seen', 'Actions'].map(h => (
                         <th
                           key={h}
                           className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono"
@@ -252,7 +289,7 @@ export default function DevicesPage() {
                   <tbody className="divide-y divide-white/[0.04]">
                     {displayedDevices.length === 0 ? (
                       <tr>
-                        <td colSpan={7} className="text-center py-16 px-4">
+                        <td colSpan={9} className="text-center py-16 px-4">
                           <Cpu size={24} className="text-zinc-600 mx-auto mb-2" />
                           <p className="text-xs text-zinc-500 font-mono">
                             {searchQuery ? `No devices match "${searchQuery}"` : 'No devices recorded in this view'}
@@ -263,6 +300,11 @@ export default function DevicesPage() {
                       displayedDevices.map((device, i) => {
                         const isNative = isCurrentDevice(device.ip) || isCurrentDevice(device.mac);
                         const active = isRecentlyActive(device.last_seen);
+                        const live = liveQos[device.mac] || {};
+                        const downSpeed = live.qosListDownSpeed || device.download_speed;
+                        const upSpeed = live.qosListUpSpeed || device.upload_speed;
+                        const cType = live.qosListConnectType || device.conn_type;
+
                         return (
                           <tr
                             key={device.mac + i}
@@ -355,6 +397,21 @@ export default function DevicesPage() {
                                   </option>
                                 ))}
                               </select>
+                            </td>
+                            <td className="px-3 py-1.5 whitespace-nowrap">
+                              <div className="flex flex-col">
+                                <span className="text-[10px] font-mono text-zinc-300">
+                                  <span className="text-emerald-400">↓</span> {formatSpeed(downSpeed)}
+                                </span>
+                                <span className="text-[10px] font-mono text-zinc-300">
+                                  <span className="text-blue-400">↑</span> {formatSpeed(upSpeed)}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-3 py-1.5 whitespace-nowrap">
+                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 border border-white/[0.08] text-zinc-400 font-mono">
+                                {cType || 'Unknown'}
+                              </span>
                             </td>
                             <td className="px-3 py-1.5 whitespace-nowrap">
                               <span className="text-xs font-mono text-zinc-400">

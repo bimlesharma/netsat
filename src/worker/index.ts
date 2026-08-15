@@ -398,7 +398,17 @@ async function runTendaDiscovery() {
 // Scrapes each router admin page to discover which devices are connected to
 // which access point. Different firmware have different endpoints.
 
-type ApClient = { mac: string; ip: string; ap_ip: string; ap_label: string };
+type ApClient = { 
+  mac: string; 
+  ip: string; 
+  ap_ip: string; 
+  ap_label: string;
+  download_speed?: string;
+  upload_speed?: string;
+  download_limit?: string;
+  upload_limit?: string;
+  conn_type?: string;
+};
 
 async function scrapeRouterClients(router: RouterRecord): Promise<ApClient[]> {
   const user = router.admin_user || (await getSetting('router_admin_user')) || 'admin';
@@ -612,7 +622,19 @@ function tendaClients(text: string, router: RouterRecord): ApClient[] {
       if (!mac && ip) {
         mac = deviceIpToMac.get(ip) || '';
       }
-      if (mac) list.push({ mac, ip, ap_ip: router.ip, ap_label: router.label });
+      if (mac) {
+        list.push({ 
+          mac, 
+          ip, 
+          ap_ip: router.ip, 
+          ap_label: router.label,
+          download_speed: client.qosListDownSpeed || '',
+          upload_speed: client.qosListUpSpeed || '',
+          download_limit: client.qosListDownLimit || '',
+          upload_limit: client.qosListUpLimit || '',
+          conn_type: client.qosListConnectType || client.connType || ''
+        });
+      }
     }
     return list;
   } catch { return []; }
@@ -698,13 +720,18 @@ async function runApScrape() {
       if (!existing) continue;
       
       await clickhouse.command({
-        query: `INSERT INTO devices (mac, ip, hostname, vendor, label, first_seen, last_seen)
+        query: `INSERT INTO devices (mac, ip, hostname, vendor, label, download_speed, upload_speed, download_limit, upload_limit, conn_type, first_seen, last_seen)
                 VALUES (
                   '${esc(client.mac)}',
                   '${esc(existing.ip)}',
                   '${esc(existing.hostname)}',
                   '${esc(existing.vendor)}',
                   '${esc(client.ap_label)}',
+                  '${esc(client.download_speed || '')}',
+                  '${esc(client.upload_speed || '')}',
+                  '${esc(client.download_limit || '')}',
+                  '${esc(client.upload_limit || '')}',
+                  '${esc(client.conn_type || '')}',
                   '${existing.first_seen}',
                   now()
                 )`,

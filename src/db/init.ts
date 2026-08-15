@@ -82,10 +82,13 @@ export async function initDb() {
     `,
   });
 
-  // Add vendor column to existing devices table if not present
-  await clickhouse.command({
-    query: `ALTER TABLE devices ADD COLUMN IF NOT EXISTS vendor String DEFAULT ''`,
-  }).catch(() => { /* ignore if already exists */ });
+  // Add columns to existing devices table if not present
+  await clickhouse.command({ query: `ALTER TABLE devices ADD COLUMN IF NOT EXISTS vendor String DEFAULT ''` }).catch(() => {});
+  await clickhouse.command({ query: `ALTER TABLE devices ADD COLUMN IF NOT EXISTS download_speed String DEFAULT ''` }).catch(() => {});
+  await clickhouse.command({ query: `ALTER TABLE devices ADD COLUMN IF NOT EXISTS upload_speed String DEFAULT ''` }).catch(() => {});
+  await clickhouse.command({ query: `ALTER TABLE devices ADD COLUMN IF NOT EXISTS download_limit String DEFAULT ''` }).catch(() => {});
+  await clickhouse.command({ query: `ALTER TABLE devices ADD COLUMN IF NOT EXISTS upload_limit String DEFAULT ''` }).catch(() => {});
+  await clickhouse.command({ query: `ALTER TABLE devices ADD COLUMN IF NOT EXISTS conn_type String DEFAULT ''` }).catch(() => {});
 
   await clickhouse.command({
     query: `
