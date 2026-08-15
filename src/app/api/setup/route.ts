@@ -1,40 +1,48 @@
 import { NextResponse } from 'next/server';
 import { clickhouse } from '@/db/client';
 import { ensureDbInit } from '@/db/init';
-import { updateSettings } from '@/lib/settings';
+import { updateSettings, getSettings } from '@/lib/settings';
+import { hashPassword } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * GET /api/setup
- * Returns { needsSetup: true } if no routers exist yet (first run),
- * or { needsSetup: false } if already configured.
+ * Returns { needsSetup: true } if no routers exist OR no admin password is set.
  */
 export async function GET() {
   try {
     await ensureDbInit();
+
+    // Check routers
     const res = await clickhouse.query({
       query: 'SELECT count() as count FROM routers',
       format: 'JSONEachRow',
     });
     const rows = await res.json<{ count: string }>();
     const count = rows.length > 0 ? parseInt(rows[0].count, 10) : 0;
-    return NextResponse.json({ needsSetup: count === 0 });
+    if (count === 0) return NextResponse.json({ needsSetup: true });
+
+    // Check admin password
+    const settings = await getSettings(true);
+    const hasAdmin = !!(settings.admin_username && settings.admin_password_hash);
+    return NextResponse.json({ needsSetup: !hasAdmin });
   } catch {
-    // If DB isn't ready yet, treat as needs setup
     return NextResponse.json({ needsSetup: true });
   }
 }
 
 /**
  * POST /api/setup
- * Completes initial setup: saves subnet + routers + optional settings.
+ * Completes initial setup: saves admin credentials, subnet, routers, and optional settings.
  */
 export async function POST(req: Request) {
   try {
     await ensureDbInit();
 
     const body = await req.json() as {
+      admin_username: string;
+      admin_password: string;
       subnet: string;
       routers: Array<{ ip: string; label: string }>;
       discord_webhook_url?: string;
@@ -43,16 +51,34 @@ export async function POST(req: Request) {
       timezone?: string;
     };
 
-    const { subnet, routers, discord_webhook_url, adguard_username, adguard_password, timezone } = body;
+    const {
+      admin_username,
+      admin_password,
+      subnet,
+      routers,
+      discord_webhook_url,
+      adguard_username,
+      adguard_password,
+      timezone,
+    } = body;
 
+    if (!admin_username || !admin_password) {
+      return NextResponse.json({ error: 'Admin username and password are required' }, { status: 400 });
+    }
+    if (admin_password.length < 8) {
+      return NextResponse.json({ error: 'Password must be at least 8 characters' }, { status: 400 });
+    }
     if (!subnet || !routers || routers.length === 0) {
-      return NextResponse.json({ error: 'subnet and at least one router are required' }, { status: 400 });
+      return NextResponse.json({ error: 'Subnet and at least one router are required' }, { status: 400 });
     }
 
-    // Save subnet and optional settings
+    const passwordHash = await hashPassword(admin_password);
+
     const settingsToSave: Record<string, string> = {
       subnet,
       subnet_size: '254',
+      admin_username,
+      admin_password_hash: passwordHash,
     };
     if (discord_webhook_url) settingsToSave.discord_webhook_url = discord_webhook_url;
     if (adguard_username) settingsToSave.adguard_username = adguard_username;
@@ -79,3 +105,4 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Setup failed' }, { status: 500 });
   }
 }
+

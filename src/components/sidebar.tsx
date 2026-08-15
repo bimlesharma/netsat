@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity,
   Network,
@@ -18,6 +18,7 @@ import {
   Maximize,
   Minimize,
   Settings,
+  LogOut,
 } from 'lucide-react';
 import { useGlobalShortcuts } from '@/lib/use-keyboard-shortcuts';
 
@@ -33,9 +34,18 @@ const NAV = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    await fetch('/api/auth/logout', { method: 'POST' });
+    router.push('/login');
+    router.refresh();
+  };
 
   // Enable global ⌘1-⌘6 and ⌘B keyboard shortcuts
   useGlobalShortcuts();
@@ -263,6 +273,15 @@ export function Sidebar() {
               </div>
               <div className="flex items-center gap-0.5 shrink-0">
                 <button
+                  onClick={handleLogout}
+                  disabled={loggingOut}
+                  className="p-1 rounded text-zinc-500 hover:text-red-400 hover:bg-red-400/10 transition-colors cursor-pointer disabled:opacity-50"
+                  title="Sign out"
+                  aria-label="Sign out"
+                >
+                  <LogOut size={13} />
+                </button>
+                <button
                   onClick={toggleFullscreen}
                   className="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
                   title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
@@ -279,9 +298,26 @@ export function Sidebar() {
                   <PanelLeftClose size={13} />
                 </button>
               </div>
+
             </div>
           ) : (
             <div className="flex flex-col items-center gap-1">
+              <div className="relative group w-full flex justify-center">
+                <button
+                  onClick={handleLogout}
+                  disabled={loggingOut}
+                  className="w-full flex items-center justify-center p-1.5 rounded text-zinc-500 hover:text-red-400 hover:bg-red-400/10 transition-colors cursor-pointer disabled:opacity-50"
+                  title="Sign out"
+                  aria-label="Sign out"
+                >
+                  <LogOut size={13} />
+                </button>
+                {/* Floating Tooltip */}
+                <div className="absolute left-full top-1/2 -translate-y-1/2 ml-2 pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity duration-150 z-50 flex items-center px-2 py-1 rounded-md bg-[#18181b] border border-white/[0.14] text-xs font-mono text-zinc-100 shadow-2xl whitespace-nowrap">
+                  <span>Sign out</span>
+                </div>
+              </div>
+
               <div className="relative group w-full flex justify-center">
                 <button
                   onClick={toggleFullscreen}

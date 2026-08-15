@@ -9,6 +9,8 @@ export type Settings = {
   router_admin_pass?: string;
   adguard_username?: string;
   adguard_password?: string;
+  admin_username?: string;
+  admin_password_hash?: string;
 };
 
 // Internal cache to avoid querying DB constantly for every check
@@ -45,6 +47,8 @@ export async function getSettings(forceRefresh = false): Promise<Record<string, 
       router_admin_pass: dbSettings.router_admin_pass ?? process.env.ROUTER_ADMIN_PASS ?? 'admin',
       adguard_username: dbSettings.adguard_username ?? process.env.ADGUARD_USERNAME ?? '',
       adguard_password: dbSettings.adguard_password ?? process.env.ADGUARD_PASSWORD ?? '',
+      admin_username: dbSettings.admin_username ?? '',
+      admin_password_hash: dbSettings.admin_password_hash ?? '',
     };
     
     lastFetchTime = Date.now();
@@ -61,6 +65,8 @@ export async function getSettings(forceRefresh = false): Promise<Record<string, 
       router_admin_pass: process.env.ROUTER_ADMIN_PASS ?? 'admin',
       adguard_username: process.env.ADGUARD_USERNAME ?? '',
       adguard_password: process.env.ADGUARD_PASSWORD ?? '',
+      admin_username: '',
+      admin_password_hash: '',
     };
   }
 }
