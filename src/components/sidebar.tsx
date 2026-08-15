@@ -15,25 +15,24 @@ import {
   Globe,
   PanelLeftClose,
   PanelLeft,
+  Search,
 } from 'lucide-react';
 
 const NAV = [
-  { href: '/',         label: 'Overview',  icon: Activity },
-  { href: '/topology', label: 'Topology',  icon: Network  },
-  { href: '/traffic',  label: 'Traffic',   icon: Globe    },
-  { href: '/devices',  label: 'Devices',   icon: Cpu      },
-  { href: '/speed',    label: 'Speed',     icon: Gauge    },
-  { href: '/logs',     label: 'Logs',      icon: FileText },
+  { href: '/',         label: 'Overview',  icon: Activity, shortcut: '⌘1' },
+  { href: '/topology', label: 'Topology',  icon: Network,  shortcut: '⌘2' },
+  { href: '/traffic',  label: 'Traffic',   icon: Globe,    shortcut: '⌘3' },
+  { href: '/devices',  label: 'Devices',   icon: Cpu,      shortcut: '⌘4' },
+  { href: '/speed',    label: 'Speed',     icon: Gauge,    shortcut: '⌘5' },
+  { href: '/logs',     label: 'Logs',      icon: FileText, shortcut: '⌘6' },
 ];
 
 export function Sidebar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
     const saved = localStorage.getItem('netsat_sidebar_collapsed');
     if (saved !== null) {
       setCollapsed(saved === 'true');
@@ -46,6 +45,11 @@ export function Sidebar() {
       localStorage.setItem('netsat_sidebar_collapsed', String(next));
       return next;
     });
+  };
+
+  // Trigger command palette via synthetic keyboard event
+  const openCommandPalette = () => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, ctrlKey: true }));
   };
 
   // Close mobile drawer on route change
@@ -67,34 +71,53 @@ export function Sidebar() {
   }, [mobileOpen]);
 
   const renderNavLinks = (isCollapsed: boolean) => (
-    <nav className={`flex-1 py-3 ${isCollapsed ? 'px-1.5 space-y-1' : 'px-2.5 space-y-0.5'}`}>
+    <nav className={`flex-1 py-2 ${isCollapsed ? 'px-1.5 space-y-1' : 'px-2.5 space-y-0.5'}`}>
+      {/* Quick ⌘K Search Button */}
+      <button
+        onClick={openCommandPalette}
+        title={isCollapsed ? 'Quick Jump (⌘K)' : undefined}
+        className={`w-full flex items-center gap-2 rounded-md text-xs font-mono text-zinc-400 hover:text-zinc-200 bg-zinc-900/60 hover:bg-zinc-800/80 border border-white/[0.06] transition-colors mb-2 cursor-pointer ${
+          isCollapsed ? 'justify-center p-2' : 'px-2.5 py-1.5 justify-between'
+        }`}
+      >
+        <div className="flex items-center gap-2">
+          <Search size={13} className="text-zinc-500 shrink-0" />
+          {!isCollapsed && <span className="font-sans text-[11.5px]">Quick Jump</span>}
+        </div>
+        {!isCollapsed && (
+          <span className="text-[10px] text-zinc-500 bg-zinc-800 px-1.5 py-0.5 rounded border border-white/[0.06]">
+            ⌘K
+          </span>
+        )}
+      </button>
+
       {!isCollapsed && (
-        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest px-2.5 mb-1.5">
+        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest px-2.5 mb-1 mt-3">
           Monitoring
         </p>
       )}
-      {NAV.map(({ href, label, icon: Icon }) => {
+      {NAV.map(({ href, label, icon: Icon, shortcut }) => {
         const isActive = pathname === href;
         return (
           <Link
             key={href}
             href={href}
-            title={isCollapsed ? label : undefined}
+            title={isCollapsed ? `${label} (${shortcut})` : undefined}
             className={`flex items-center gap-2.5 rounded-md text-xs font-medium transition-colors no-underline ${
               isCollapsed
                 ? 'justify-center p-2.5'
                 : 'px-2.5 py-2'
             } ${
               isActive
-                ? 'bg-zinc-800/80 text-white shadow-xs'
+                ? 'bg-zinc-800/90 text-white shadow-xs'
                 : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
             }`}
           >
             <Icon
-              size={16}
+              size={15}
               className={`shrink-0 ${isActive ? 'text-white' : 'text-zinc-400'}`}
             />
-            {!isCollapsed && <span className="truncate">{label}</span>}
+            {!isCollapsed && <span className="truncate flex-1">{label}</span>}
           </Link>
         );
       })}
@@ -112,13 +135,22 @@ export function Sidebar() {
           <span className="text-sm font-semibold tracking-tight text-white">netsat</span>
         </Link>
 
-        <button
-          onClick={() => setMobileOpen(true)}
-          className="p-1.5 rounded-md bg-zinc-900 border border-white/[0.08] text-zinc-300 hover:text-white"
-          aria-label="Open Navigation Menu"
-        >
-          <Menu size={16} />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={openCommandPalette}
+            className="p-1.5 rounded-md bg-zinc-900 border border-white/[0.08] text-zinc-300 hover:text-white"
+            aria-label="Open Command Bar"
+          >
+            <Search size={15} />
+          </button>
+          <button
+            onClick={() => setMobileOpen(true)}
+            className="p-1.5 rounded-md bg-zinc-900 border border-white/[0.08] text-zinc-300 hover:text-white"
+            aria-label="Open Navigation Menu"
+          >
+            <Menu size={16} />
+          </button>
+        </div>
       </div>
 
       {/* Mobile Drawer Overlay */}

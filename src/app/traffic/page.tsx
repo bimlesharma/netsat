@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { format } from 'date-fns';
-import { Activity, Search, ShieldCheck, ShieldAlert, Monitor, Globe, Filter, X, Copy, Check } from 'lucide-react';
+import { Search, Globe, X, Copy, Check, Filter } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
-import { formatIST } from '@/lib/time';
+import { useToast } from '@/components/ui/toast';
 
 type DnsLog = {
   timestamp: string;
@@ -41,32 +41,15 @@ export default function TrafficPage() {
   const [loading, setLoading] = useState(true);
   
   const [searchTerm, setSearchTerm] = useState('');
-  const debouncedSearchTerm = useDebounce(searchTerm, 400);
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const debouncedSearchTerm = useDebounce(searchTerm, 350);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'allowed' | 'blocked'>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [deviceFilter, setDeviceFilter] = useState<string>('all');
   
   const [isLive, setIsLive] = useState(true);
   const [limit, setLimit] = useState('200');
-  const [copiedDomain, setCopiedDomain] = useState(false);
-  
   const [selectedLog, setSelectedLog] = useState<DnsLog | null>(null);
-  const [showFilters, setShowFilters] = useState(false);
-  const filtersRef = useRef<HTMLDivElement>(null);
-  
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (filtersRef.current && !filtersRef.current.contains(event.target as Node)) {
-        setShowFilters(false);
-      }
-    }
-    if (showFilters) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [showFilters]);
+  const { toast } = useToast();
 
   useEffect(() => {
     fetch('/api/devices')
@@ -112,27 +95,12 @@ export default function TrafficPage() {
     };
   }, [fetchLogs, isLive]);
 
-  const uniqueTypes = useMemo(() => {
-    const defaultTypes = ['A', 'AAAA', 'HTTPS', 'CNAME', 'PTR', 'SRV', 'TXT', 'MX'];
-    const logTypes = logs.map(l => l.type).filter(Boolean);
-    return Array.from(new Set([...defaultTypes, ...logTypes])).sort();
-  }, [logs]);
-
-  const clearFilters = () => {
-    setSearchTerm('');
-    setStatusFilter('all');
-    setTypeFilter('all');
-    setDeviceFilter('all');
-    setShowFilters(false);
+  const copyText = (text: string, label: string) => {
+    navigator.clipboard.writeText(text);
+    toast(`Copied ${label} to clipboard`, 'success');
   };
 
-  const activeFilterCount = (statusFilter !== 'all' ? 1 : 0) + (typeFilter !== 'all' ? 1 : 0) + (deviceFilter !== 'all' ? 1 : 0);
-
-  const copyDomain = (domain: string) => {
-    navigator.clipboard.writeText(domain);
-    setCopiedDomain(true);
-    setTimeout(() => setCopiedDomain(false), 1500);
-  };
+  const QUICK_TYPES = ['all', 'A', 'AAAA', 'HTTPS', 'CNAME', 'TXT'];
 
   return (
     <div className="flex flex-col md:h-full md:min-h-0">
@@ -159,114 +127,86 @@ export default function TrafficPage() {
       </PageHeader>
 
       <div className="flex-1 min-h-0 flex flex-col space-y-2.5 overflow-hidden">
-        {/* Toolbar: Search, Filters, Limit */}
-        <div className="surface-card p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
-          <div className="relative flex-1 max-w-md">
-            <Search
-              size={13}
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none"
-            />
-            <input
-              type="text"
-              placeholder="Search domains or IP addresses..."
-              value={searchTerm}
-              onChange={e => setSearchTerm(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 bg-zinc-900/90 border border-white/[0.08] focus:border-white/[0.2] rounded-md text-xs text-zinc-100 placeholder-zinc-500 outline-none transition-colors font-mono"
-            />
+        {/* Toolbar: Search, Inline 1-Click Filter Chips, Limit */}
+        <div className="surface-card p-2.5 flex flex-col gap-2.5 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            {/* Search Input */}
+            <div className="relative flex-1 max-w-md">
+              <Search
+                size={13}
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none"
+              />
+              <input
+                type="text"
+                placeholder="Search domains or IP addresses..."
+                value={searchTerm}
+                onChange={e => setSearchTerm(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 bg-zinc-900/90 border border-white/[0.08] focus:border-white/[0.2] rounded-md text-xs text-zinc-100 placeholder-zinc-500 outline-none transition-colors font-mono"
+              />
+            </div>
+
+            {/* Device Filter and Limit */}
+            <div className="flex items-center gap-2 shrink-0">
+              <select
+                value={deviceFilter}
+                onChange={e => setDeviceFilter(e.target.value)}
+                className="px-2 py-1 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-300 font-mono outline-none cursor-pointer max-w-[160px] truncate"
+              >
+                <option value="all">All Devices</option>
+                {devices.map(d => (
+                  <option key={d.mac} value={d.mac}>
+                    {d.label || d.hostname || d.mac}
+                  </option>
+                ))}
+              </select>
+
+              <div className="flex items-center gap-1 text-xs text-zinc-400 font-mono">
+                <span>Limit:</span>
+                <select
+                  value={limit}
+                  onChange={e => setLimit(e.target.value)}
+                  className="px-2 py-1 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-200 font-mono outline-none cursor-pointer"
+                >
+                  <option value="100">100</option>
+                  <option value="200">200</option>
+                  <option value="500">500</option>
+                </select>
+              </div>
+            </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0 relative" ref={filtersRef}>
-            {/* Filter Toggle Button */}
-            <button
-              onClick={() => setShowFilters(!showFilters)}
-              className={`btn-interactive flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border cursor-pointer ${
-                showFilters || activeFilterCount > 0
-                  ? 'bg-zinc-800 border-white/[0.2] text-white'
-                  : 'bg-zinc-900 border-white/[0.08] text-zinc-300 hover:text-white'
-              }`}
-            >
-              <Filter size={12} className={activeFilterCount > 0 ? 'text-white' : 'text-zinc-400'} />
-              <span>Filters</span>
-              {activeFilterCount > 0 && (
-                <span className="px-1.5 py-0.2 rounded text-[10px] bg-white/[0.1] text-white font-mono">
-                  {activeFilterCount}
-                </span>
-              )}
-            </button>
-
-            {/* Filter Dropdown Popover */}
-            {showFilters && (
-              <div className="absolute right-0 top-[calc(100%+6px)] w-64 bg-[#111114] border border-white/[0.12] shadow-2xl p-3.5 rounded-md z-50 animate-fade-in space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-white/[0.06]">
-                  <span className="text-xs font-semibold text-white">Filter Queries</span>
-                  {activeFilterCount > 0 && (
-                    <button
-                      onClick={clearFilters}
-                      className="text-[10px] text-zinc-400 hover:text-white font-mono cursor-pointer"
-                    >
-                      Clear all
-                    </button>
-                  )}
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] font-mono text-zinc-400 uppercase">Status</label>
-                  <select
-                    value={statusFilter}
-                    onChange={e => setStatusFilter(e.target.value)}
-                    className="w-full px-2 py-1 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-200 font-mono outline-none"
-                  >
-                    <option value="all">All Queries</option>
-                    <option value="allowed">Allowed Only</option>
-                    <option value="blocked">Blocked Only</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] font-mono text-zinc-400 uppercase">Record Type</label>
-                  <select
-                    value={typeFilter}
-                    onChange={e => setTypeFilter(e.target.value)}
-                    className="w-full px-2 py-1 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-200 font-mono outline-none"
-                  >
-                    <option value="all">All Types</option>
-                    {uniqueTypes.map(t => (
-                      <option key={t} value={t}>{t}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[10px] font-mono text-zinc-400 uppercase">Device</label>
-                  <select
-                    value={deviceFilter}
-                    onChange={e => setDeviceFilter(e.target.value)}
-                    className="w-full px-2 py-1 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-200 font-mono outline-none"
-                  >
-                    <option value="all">All Devices</option>
-                    {devices.map(d => (
-                      <option key={d.mac} value={d.mac}>
-                        {d.label || d.hostname || d.mac}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
-
-            {/* Limit Selector */}
-            <div className="flex items-center gap-1.5 text-xs text-zinc-400 font-mono">
-              <span>Limit:</span>
-              <select
-                value={limit}
-                onChange={e => setLimit(e.target.value)}
-                className="px-2 py-1 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-200 font-mono outline-none cursor-pointer"
+          {/* Inline Quick Filter Chips Bar */}
+          <div className="flex items-center gap-1.5 pt-2 border-t border-white/[0.04] overflow-x-auto">
+            <span className="text-[10px] font-mono text-zinc-500 uppercase shrink-0 mr-1">Status:</span>
+            {(['all', 'allowed', 'blocked'] as const).map(s => (
+              <button
+                key={s}
+                onClick={() => setStatusFilter(s)}
+                className={`btn-interactive px-2 py-0.5 rounded text-[11px] font-mono capitalize cursor-pointer border ${
+                  statusFilter === s
+                    ? 'bg-zinc-800 border-white/[0.15] text-white'
+                    : 'bg-zinc-900/60 border-white/[0.04] text-zinc-400 hover:text-zinc-200'
+                }`}
               >
-                <option value="100">100</option>
-                <option value="200">200</option>
-                <option value="500">500</option>
-              </select>
-            </div>
+                {s}
+              </button>
+            ))}
+
+            <span className="text-zinc-700 mx-1">|</span>
+            <span className="text-[10px] font-mono text-zinc-500 uppercase shrink-0 mr-1">Type:</span>
+            {QUICK_TYPES.map(t => (
+              <button
+                key={t}
+                onClick={() => setTypeFilter(t)}
+                className={`btn-interactive px-2 py-0.5 rounded text-[11px] font-mono uppercase cursor-pointer border ${
+                  typeFilter === t
+                    ? 'bg-zinc-800 border-white/[0.15] text-white'
+                    : 'bg-zinc-900/60 border-white/[0.04] text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {t}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -305,7 +245,7 @@ export default function TrafficPage() {
                       <tr
                         key={keyStr}
                         onClick={() => setSelectedLog(log)}
-                        className="hover:bg-zinc-800/40 transition-colors duration-100 cursor-pointer"
+                        className="hover:bg-zinc-800/40 transition-colors duration-100 cursor-pointer group"
                       >
                         <td className="px-3.5 py-2 whitespace-nowrap text-[11px] text-zinc-400 font-mono">
                           {format(new Date(log.timestamp.replace(' ', 'T') + 'Z'), 'HH:mm:ss')}
@@ -319,9 +259,21 @@ export default function TrafficPage() {
                           </div>
                         </td>
                         <td className="px-3.5 py-2 max-w-sm truncate">
-                          <span className="text-xs font-mono text-zinc-200 font-medium truncate block" title={log.domain}>
-                            {log.domain}
-                          </span>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-mono text-zinc-200 font-medium truncate" title={log.domain}>
+                              {log.domain}
+                            </span>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                copyText(log.domain, log.domain);
+                              }}
+                              className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-zinc-200 transition-opacity cursor-pointer"
+                              title="Copy domain"
+                            >
+                              <Copy size={11} />
+                            </button>
+                          </div>
                         </td>
                         <td className="px-3.5 py-2 whitespace-nowrap">
                           <span className="px-1.5 py-0.5 rounded bg-zinc-800 border border-white/[0.06] text-[10px] font-mono text-zinc-300">
@@ -394,11 +346,11 @@ export default function TrafficPage() {
                   <div className="flex items-center justify-between mt-1">
                     <span className="text-xs font-mono text-zinc-100 break-all">{selectedLog.domain}</span>
                     <button
-                      onClick={() => copyDomain(selectedLog.domain)}
+                      onClick={() => copyText(selectedLog.domain, selectedLog.domain)}
                       className="btn-interactive p-1 text-zinc-400 hover:text-white cursor-pointer shrink-0 ml-2"
                       title="Copy Domain"
                     >
-                      {copiedDomain ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                      <Copy size={12} />
                     </button>
                   </div>
                 </div>

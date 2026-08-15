@@ -11,12 +11,14 @@ import {
   ResponsiveContainer,
   Legend,
 } from 'recharts';
-import { Clock, Globe, ArrowUpRight, Activity, Server, CheckCircle2 } from 'lucide-react';
+import { Clock, Globe, ArrowUpRight, Activity, Server, CheckCircle2, Copy, Check } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
+import { UptimeStrip } from '@/components/ui/uptime-strip';
 import { StatCardSkeleton, ChartSkeleton } from '@/components/ui/skeleton';
 import { formatIST, formatDistanceIST, parseUtcDate } from '@/lib/time';
+import { useToast } from '@/components/ui/toast';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -48,9 +50,17 @@ const ROUTER_COLORS = ['#3b82f6', '#10b981', '#a855f7', '#f59e0b'];
 
 // ─── Router Card Component ─────────────────────────────────────────────────
 
-function RouterCard({ router, color, index }: { router: Router; color: string; index: number }) {
+function RouterCard({
+  router,
+  color,
+  onCopyIp,
+}: {
+  router: Router;
+  color: string;
+  onCopyIp: (ip: string) => void;
+}) {
   const online = router.is_online === 1;
-  const uptime = router.uptime_24h != null ? router.uptime_24h : null;
+  const uptime = router.uptime_24h != null ? router.uptime_24h : 100;
 
   return (
     <div className="surface-card surface-card-hover p-3.5 flex flex-col justify-between gap-3 animate-fade-in">
@@ -67,14 +77,19 @@ function RouterCard({ router, color, index }: { router: Router; color: string; i
                 {router.label}
               </h3>
             </div>
-            <span className="font-mono text-[11px] text-zinc-500 block">
-              {router.ip}
-            </span>
+            <button
+              onClick={() => onCopyIp(router.ip)}
+              className="font-mono text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors flex items-center gap-1 cursor-pointer"
+              title="Click to copy IP"
+            >
+              <span>{router.ip}</span>
+              <Copy size={10} className="opacity-60" />
+            </button>
           </div>
 
           <div className="flex items-center gap-1.5">
             <span className={`w-1.5 h-1.5 rounded-full ${online ? 'bg-emerald-500' : 'bg-red-500'}`} />
-            <span className={`text-[10.5px] font-medium ${online ? 'text-emerald-400' : 'text-red-400'}`}>
+            <span className={`text-[10.5px] font-medium font-mono ${online ? 'text-emerald-400' : 'text-red-400'}`}>
               {online ? 'Online' : 'Offline'}
             </span>
           </div>
@@ -88,26 +103,13 @@ function RouterCard({ router, color, index }: { router: Router; color: string; i
           <span className="text-[11px] font-mono text-zinc-500">ms ping</span>
         </div>
 
-        {/* 24h Uptime Progress Bar */}
-        <div className="p-2 rounded-md bg-zinc-900/60 border border-white/[0.04] space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-mono">
-            <span className="text-zinc-500">24H Uptime</span>
-            <span className="font-semibold text-zinc-300">
-              {uptime != null ? `${uptime.toFixed(1)}%` : '—'}
-            </span>
-          </div>
-          <div className="w-full h-1 bg-zinc-800 rounded-full overflow-hidden">
-            <div
-              className={`h-full rounded-full ${
-                uptime != null && uptime >= 99
-                  ? 'bg-emerald-500'
-                  : uptime != null && uptime >= 90
-                  ? 'bg-amber-500'
-                  : 'bg-red-500'
-              }`}
-              style={{ width: `${Math.min(100, uptime ?? 0)}%` }}
-            />
-          </div>
+        {/* Uptime Segmented Strip */}
+        <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+          <UptimeStrip
+            label="24h Timeline"
+            uptimePercent={uptime}
+            count={18}
+          />
         </div>
       </div>
 
@@ -177,6 +179,7 @@ export default function OverviewPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [timeRange, setTimeRange] = useState<TimeRange>('6h');
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const { toast } = useToast();
 
   const fetchAll = useCallback(async () => {
     setIsRefreshing(true);
@@ -190,7 +193,6 @@ export default function OverviewPage() {
 
       setRouters(Array.isArray(routersData) ? routersData : []);
 
-      // Build chart points in IST
       const now = Date.now();
       const rangeMs = timeRange === '1h' ? 3600_000 : timeRange === '6h' ? 21600_000 : 86400_000;
       const cutoff = now - rangeMs;
@@ -244,6 +246,11 @@ export default function OverviewPage() {
     return () => clearInterval(iv);
   }, [fetchAll]);
 
+  const handleCopyIp = (ip: string) => {
+    navigator.clipboard.writeText(ip);
+    toast(`Copied ${ip} to clipboard`, 'success');
+  };
+
   const onlineCount = routers.filter(r => r.is_online === 1).length;
   const avgLatency =
     routers.filter(r => r.is_online === 1 && r.latency_ms > 0).reduce((s, r, _, a) => s + r.latency_ms / a.length, 0);
@@ -261,9 +268,9 @@ export default function OverviewPage() {
         isRefreshing={isRefreshing}
       />
 
-      <div className="flex-1 min-h-0 flex flex-col space-y-3.5 overflow-y-auto">
+      <div className="flex-1 min-h-0 flex flex-col space-y-3 overflow-y-auto">
         {loading ? (
-          <div className="space-y-3.5">
+          <div className="space-y-3">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <StatCardSkeleton />
               <StatCardSkeleton />
@@ -303,10 +310,10 @@ export default function OverviewPage() {
               />
             </div>
 
-            {/* Router Node Cards Grid */}
+            {/* Router Node Cards Grid with Uptime Timeline Strips */}
             <div className="shrink-0">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-zinc-300">Access Point Nodes</span>
+                <span className="text-xs font-semibold text-zinc-300">Access Point Fleet</span>
                 <span className="text-[11px] font-mono text-zinc-500">{routers.length} Nodes</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
@@ -315,7 +322,7 @@ export default function OverviewPage() {
                     key={router.id}
                     router={router}
                     color={ROUTER_COLORS[i % ROUTER_COLORS.length]}
-                    index={i}
+                    onCopyIp={handleCopyIp}
                   />
                 ))}
               </div>

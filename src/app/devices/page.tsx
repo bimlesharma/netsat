@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { Search, Cpu, Wifi, Clock, Server, UserCheck, RefreshCw, Layers } from 'lucide-react';
+import { Search, Cpu, Wifi, Clock, Server, Copy, Edit3, X, Check } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { TableSkeleton, StatCardSkeleton } from '@/components/ui/skeleton';
 import { formatDistanceIST, isRecentlyActive, parseUtcDate, formatIST } from '@/lib/time';
 import { useCurrentDevice } from '@/lib/current-device';
+import { useToast } from '@/components/ui/toast';
 
 type Device = {
   mac: string;
@@ -36,8 +37,11 @@ export default function DevicesPage() {
   const [activeTab, setActiveTab] = useState<'active' | 'all' | 'idle' | 'history'>('active');
   const [sortBy, setSortBy] = useState<'last_seen' | 'ip' | 'mac'>('last_seen');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [editingDevice, setEditingDevice] = useState<Device | null>(null);
+  const [editNickname, setEditNickname] = useState('');
 
   const { currentIp, isCurrentDevice } = useCurrentDevice(devices);
+  const { toast } = useToast();
 
   const fetchDevices = async (forceScan = false) => {
     setIsRefreshing(true);
@@ -71,6 +75,29 @@ export default function DevicesPage() {
     const iv = setInterval(fetchDevices, 30_000);
     return () => clearInterval(iv);
   }, []);
+
+  const copyText = (text: string, label: string) => {
+    navigator.clipboard.writeText(text);
+    toast(`Copied ${label} to clipboard`, 'success');
+  };
+
+  const handleSaveNickname = async () => {
+    if (!editingDevice) return;
+    try {
+      await fetch('/api/devices/assign', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mac: editingDevice.mac, label: editNickname }),
+      });
+      setDevices(prev =>
+        prev.map(d => (d.mac === editingDevice.mac ? { ...d, label: editNickname } : d))
+      );
+      toast(`Updated label for ${editingDevice.ip}`, 'success');
+      setEditingDevice(null);
+    } catch {
+      toast('Failed to save device label', 'error');
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
@@ -249,7 +276,7 @@ export default function DevicesPage() {
                   <table className="w-full text-left border-collapse min-w-[700px]">
                     <thead>
                       <tr className="border-b border-white/[0.08] bg-zinc-900/40">
-                        {['Status', 'IP Address', 'MAC Address', 'Device / Vendor', 'Connected AP', 'Last Seen'].map(h => (
+                        {['Status', 'IP Address', 'MAC Address', 'Device / Vendor', 'Connected AP', 'Last Seen', 'Actions'].map(h => (
                           <th
                             key={h}
                             className="px-3.5 py-2.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono"
@@ -262,7 +289,7 @@ export default function DevicesPage() {
                     <tbody className="divide-y divide-white/[0.04]">
                       {displayedDevices.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="text-center py-16 px-4">
+                          <td colSpan={7} className="text-center py-16 px-4">
                             <Cpu size={24} className="text-zinc-600 mx-auto mb-2" />
                             <p className="text-xs text-zinc-500 font-mono">
                               {search ? 'No devices match your search filter' : 'No devices recorded in this view'}
@@ -276,7 +303,7 @@ export default function DevicesPage() {
                           return (
                             <tr
                               key={device.mac + i}
-                              className={`transition-colors duration-100 ${
+                              className={`transition-colors duration-100 group ${
                                 isNative
                                   ? 'bg-zinc-800/40 hover:bg-zinc-800/60'
                                   : 'hover:bg-zinc-900/40'
@@ -296,14 +323,32 @@ export default function DevicesPage() {
                                 </div>
                               </td>
                               <td className="px-3.5 py-2.5">
-                                <span className="text-xs font-mono text-zinc-200">
-                                  {device.ip}
-                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs font-mono text-zinc-200">
+                                    {device.ip}
+                                  </span>
+                                  <button
+                                    onClick={() => copyText(device.ip, device.ip)}
+                                    className="opacity-0 group-hover:opacity-100 p-0.5 text-zinc-500 hover:text-zinc-300 transition-opacity cursor-pointer"
+                                    title="Copy IP"
+                                  >
+                                    <Copy size={10} />
+                                  </button>
+                                </div>
                               </td>
                               <td className="px-3.5 py-2.5">
-                                <span className="text-xs font-mono text-zinc-400 uppercase">
-                                  {device.mac}
-                                </span>
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs font-mono text-zinc-400 uppercase">
+                                    {device.mac}
+                                  </span>
+                                  <button
+                                    onClick={() => copyText(device.mac, device.mac)}
+                                    className="opacity-0 group-hover:opacity-100 p-0.5 text-zinc-500 hover:text-zinc-300 transition-opacity cursor-pointer"
+                                    title="Copy MAC"
+                                  >
+                                    <Copy size={10} />
+                                  </button>
+                                </div>
                               </td>
                               <td className="px-3.5 py-2.5 max-w-[220px]">
                                 <div className="flex flex-col">
@@ -331,8 +376,9 @@ export default function DevicesPage() {
                                       setDevices(prev =>
                                         prev.map(d => (d.mac === device.mac ? { ...d, label: newLabel } : d))
                                       );
-                                    } catch (err) {
-                                      console.error('Failed to assign AP', err);
+                                      toast('AP association updated', 'success');
+                                    } catch {
+                                      toast('Failed to assign AP', 'error');
                                     }
                                   }}
                                   className="px-2 py-1 rounded bg-zinc-900 border border-white/[0.08] hover:border-white/[0.18] text-xs text-zinc-300 font-mono outline-none cursor-pointer"
@@ -351,6 +397,18 @@ export default function DevicesPage() {
                                 <span className="text-xs font-mono text-zinc-400">
                                   {formatDistanceIST(device.last_seen)}
                                 </span>
+                              </td>
+                              <td className="px-3.5 py-2.5">
+                                <button
+                                  onClick={() => {
+                                    setEditingDevice(device);
+                                    setEditNickname(device.label || device.hostname || '');
+                                  }}
+                                  className="p-1 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
+                                  title="Edit device label"
+                                >
+                                  <Edit3 size={12} />
+                                </button>
                               </td>
                             </tr>
                           );
@@ -423,6 +481,56 @@ export default function DevicesPage() {
           </>
         )}
       </div>
+
+      {/* Quick Rename Modal */}
+      {editingDevice && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-black/70 backdrop-blur-xs"
+            onClick={() => setEditingDevice(null)}
+          />
+          <div className="relative w-full max-w-sm bg-[#111114] border border-white/[0.12] rounded-lg shadow-2xl p-4 z-10 animate-fade-in space-y-3">
+            <div className="flex items-center justify-between pb-2 border-b border-white/[0.08]">
+              <span className="text-xs font-semibold text-white">Edit Device Label</span>
+              <button
+                onClick={() => setEditingDevice(null)}
+                className="p-1 text-zinc-400 hover:text-white rounded cursor-pointer"
+              >
+                <X size={13} />
+              </button>
+            </div>
+            <div className="space-y-1">
+              <span className="text-[10px] font-mono text-zinc-500 uppercase block">Host IP / MAC</span>
+              <span className="text-xs font-mono text-zinc-300 block">{editingDevice.ip} · {editingDevice.mac}</span>
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] font-mono text-zinc-400 uppercase block">Custom Nickname / Label</label>
+              <input
+                type="text"
+                autoFocus
+                value={editNickname}
+                onChange={e => setEditNickname(e.target.value)}
+                placeholder="e.g. Living Room TV, Work Laptop..."
+                className="w-full px-2.5 py-1.5 bg-zinc-900 border border-white/[0.1] focus:border-white/[0.2] rounded text-xs text-zinc-100 font-sans outline-none"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                onClick={() => setEditingDevice(null)}
+                className="px-2.5 py-1 rounded text-xs text-zinc-400 hover:text-white cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSaveNickname}
+                className="px-3 py-1 rounded bg-white text-zinc-950 font-semibold text-xs hover:bg-zinc-200 cursor-pointer"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
