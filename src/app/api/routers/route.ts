@@ -45,3 +45,24 @@ export async function GET() {
     return NextResponse.json({ error: 'Failed to fetch routers' }, { status: 500 });
   }
 }
+
+export async function POST(req: Request) {
+  try {
+    const { ip, label } = await req.json();
+    if (!ip || !label) {
+      return NextResponse.json({ error: 'IP and label are required' }, { status: 400 });
+    }
+    await ensureDbInit();
+    // basic escape
+    const safeIp = ip.replace(/'/g, "''");
+    const safeLabel = label.replace(/'/g, "''");
+    
+    await clickhouse.command({
+      query: `INSERT INTO routers (id, ip, label) VALUES (generateUUIDv4(), '${safeIp}', '${safeLabel}')`
+    });
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('Error adding router:', error);
+    return NextResponse.json({ error: 'Failed to add router' }, { status: 500 });
+  }
+}

@@ -8,6 +8,7 @@ import { promisify } from 'util';
 import * as http from 'http';
 import { clickhouse } from '../db/client';
 import { initDb } from '../db/init';
+import { getSetting } from '../lib/settings';
 
 const execAsync = promisify(exec);
 
@@ -51,7 +52,7 @@ function esc(s: string): string {
 // ─── Alerts ──────────────────────────────────────────────────────────────────
 
 async function sendAlert(message: string) {
-  const webhookUrl = process.env.DISCORD_WEBHOOK_URL;
+  const webhookUrl = await getSetting('discord_webhook_url');
   if (!webhookUrl) return;
   try {
     await fetch(webhookUrl, {
@@ -323,8 +324,8 @@ async function runTendaDiscovery() {
     console.log('[tenda] Main router 192.168.0.1 not found in DB.');
     return;
   }
-  const user = process.env.ROUTER_ADMIN_USER ?? 'admin';
-  const pass = process.env.ROUTER_ADMIN_PASS ?? 'admin';
+  const user = (await getSetting('router_admin_user')) || 'admin';
+  const pass = (await getSetting('router_admin_pass')) || 'admin';
   
   try {
     const base = `http://${main.ip}`;
@@ -389,8 +390,8 @@ async function runTendaDiscovery() {
 type ApClient = { mac: string; ip: string; ap_ip: string; ap_label: string };
 
 async function scrapeRouterClients(router: RouterRecord): Promise<ApClient[]> {
-  const user = process.env.ROUTER_ADMIN_USER ?? 'admin';
-  const pass = process.env.ROUTER_ADMIN_PASS ?? 'admin';
+  const user = (await getSetting('router_admin_user')) || 'admin';
+  const pass = (await getSetting('router_admin_pass')) || 'admin';
 
   // Dispatch to firmware-specific scrapers based on known router IPs / labels
   const label = router.label.toLowerCase();
@@ -721,7 +722,8 @@ async function runSpeedTest() {
 
     console.log(`[speed] ↓${download.toFixed(1)} Mbps  ↑${upload.toFixed(1)} Mbps  ping ${pingMs}ms`);
 
-    const threshold = parseFloat(process.env.SPEEDTEST_THRESHOLD_MBPS ?? '10');
+    const thresholdStr = await getSetting('speedtest_threshold_mbps');
+    const threshold = parseFloat(thresholdStr || '10');
     if (download < threshold) {
       await sendAlert(
         `⚠️ **Speed Alert**: Download is only **${download.toFixed(1)} Mbps** (threshold: ${threshold} Mbps)`
@@ -752,8 +754,8 @@ async function loadDeviceCache() {
 // ─── AdGuard Home Integration ────────────────────────────────────────────────
 
 async function updateAdguardDNS() {
-  const adguardUser = process.env.ADGUARD_USERNAME;
-  const adguardPass = process.env.ADGUARD_PASSWORD;
+  const adguardUser = await getSetting('adguard_username');
+  const adguardPass = await getSetting('adguard_password');
   if (!adguardUser || !adguardPass) return;
 
   // Find the host IP (the one on the local LAN, usually starting with 192.168 or 10. or 172.16)
@@ -814,8 +816,8 @@ async function updateAdguardDNS() {
 let lastLogTime = new Date(0);
 
 async function syncAdguardLogs() {
-  const adguardUser = process.env.ADGUARD_USERNAME;
-  const adguardPass = process.env.ADGUARD_PASSWORD;
+  const adguardUser = await getSetting('adguard_username');
+  const adguardPass = await getSetting('adguard_password');
   if (!adguardUser || !adguardPass) return;
 
   try {

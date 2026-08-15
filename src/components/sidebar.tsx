@@ -17,6 +17,7 @@ import {
   PanelLeft,
   Maximize,
   Minimize,
+  Settings,
 } from 'lucide-react';
 import { useGlobalShortcuts } from '@/lib/use-keyboard-shortcuts';
 
@@ -27,6 +28,7 @@ const NAV = [
   { href: '/devices',  label: 'Devices',   icon: Cpu,      shortcut: '⌘4' },
   { href: '/speed',    label: 'Speed',     icon: Gauge,    shortcut: '⌘5' },
   { href: '/logs',     label: 'Logs',      icon: FileText, shortcut: '⌘6' },
+  { href: '/settings', label: 'Settings',  icon: Settings, shortcut: '⌘7' },
 ];
 
 export function Sidebar() {

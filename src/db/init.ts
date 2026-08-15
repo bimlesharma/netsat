@@ -118,6 +118,17 @@ export async function initDb() {
     `,
   });
 
+  await clickhouse.command({
+    query: `
+      CREATE TABLE IF NOT EXISTS settings (
+        key String,
+        value String,
+        updated_at DateTime DEFAULT now()
+      ) ENGINE = ReplacingMergeTree(updated_at)
+      ORDER BY key
+    `,
+  });
+
   // Seed the routers if they don't exist
   const existingRouters = await clickhouse.query({
     query: 'SELECT count() as count FROM routers',
