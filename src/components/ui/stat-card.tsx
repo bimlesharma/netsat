@@ -4,7 +4,7 @@ import { LucideIcon } from 'lucide-react';
 type StatCardProps = {
   label: string;
   value: string | number;
-  icon: LucideIcon;
+  icon?: LucideIcon;
   color?: string;
   subtitle?: string;
   badge?: React.ReactNode;
@@ -17,7 +17,6 @@ export function StatCard({
   label,
   value,
   icon: Icon,
-  color = '#2df4ff',
   subtitle,
   badge,
   onClick,
@@ -26,50 +25,33 @@ export function StatCard({
   return (
     <div
       onClick={onClick}
-      className={`glass-card glass-card-hover p-4 sm:p-5 flex items-center justify-between gap-4 relative overflow-hidden ${
+      className={`surface-card surface-card-hover p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 relative overflow-hidden ${
         onClick ? 'cursor-pointer' : ''
       } ${className}`}
     >
-      {/* Top micro accent gradient */}
-      <div
-        className="absolute top-0 left-0 right-0 h-[2px] opacity-70"
-        style={{
-          background: `linear-gradient(90deg, transparent, ${color}, transparent)`,
-        }}
-      />
-
-      <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
-        <div
-          className="p-2.5 sm:p-3 rounded-xl shrink-0 transition-transform duration-200"
-          style={{
-            backgroundColor: `${color}14`,
-            border: `1px solid ${color}25`,
-            color: color,
-          }}
-        >
-          <Icon size={20} className="shrink-0" />
-        </div>
-        <div className="min-w-0">
-          <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase mb-0.5 truncate">
-            {label}
-          </p>
-          <div className="flex items-baseline gap-2">
-            <p
-              className="text-xl sm:text-2xl font-extrabold tracking-tight truncate"
-              style={{ color }}
-            >
-              {value}
-            </p>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10px] font-semibold tracking-wider text-zinc-400 uppercase truncate">
+          {label}
+        </span>
+        {Icon && (
+          <div className="w-6 h-6 rounded-md bg-zinc-850 border border-white/[0.06] text-zinc-400 flex items-center justify-center shrink-0">
+            <Icon size={13} />
           </div>
-          {subtitle && (
-            <p className="text-[11px] text-muted-foreground font-normal truncate mt-0.5">
-              {subtitle}
-            </p>
-          )}
-        </div>
+        )}
       </div>
 
-      {badge && <div className="shrink-0">{badge}</div>}
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-zinc-100 truncate">
+          {value}
+        </p>
+        {badge && <div className="shrink-0">{badge}</div>}
+      </div>
+
+      {subtitle && (
+        <p className="text-[11px] text-zinc-500 font-mono truncate">
+          {subtitle}
+        </p>
+      )}
     </div>
   );
 }

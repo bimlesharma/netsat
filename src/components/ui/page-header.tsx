@@ -35,26 +35,26 @@ export function PageHeader({
   }, []);
 
   return (
-    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4 p-4 sm:p-5 md:rounded-[1.25rem] md:border md:border-[rgba(45,244,255,0.15)] bg-[#09090c]/95 backdrop-blur-3xl shadow-[0_0_50px_rgba(45,244,255,0.05)] shrink-0 relative z-20">
-      <div>
-        <div className="flex items-center gap-2.5 mb-1">
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 mb-3 border-b border-white/[0.08] shrink-0 z-20">
+      <div className="min-w-0">
+        <div className="flex items-center gap-2 mb-0.5 flex-wrap">
           {Icon && (
-            <div className="p-1.5 rounded-lg bg-[rgba(45,244,255,0.08)] border border-[rgba(45,244,255,0.18)] text-primary">
-              <Icon size={20} />
+            <div className="w-6 h-6 rounded-md bg-zinc-800/80 border border-white/[0.08] text-zinc-300 flex items-center justify-center shrink-0">
+              <Icon size={14} />
             </div>
           )}
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
+          <h1 className="text-base sm:text-lg font-semibold tracking-tight text-white truncate">
             {title}
           </h1>
           {badge}
         </div>
-        <div className="flex items-center gap-3 text-xs sm:text-sm text-muted-foreground">
-          <span>{subtitle}</span>
+        <div className="flex items-center gap-2 text-xs text-zinc-400 flex-wrap">
+          <span className="truncate">{subtitle}</span>
           {currentTime && (
             <>
-              <span className="text-[#3f3f46]">·</span>
-              <span className="flex items-center gap-1 text-[#a1a1aa] font-mono text-xs">
-                <Clock size={12} className="text-primary" />
+              <span className="text-zinc-600">·</span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono text-zinc-400 bg-zinc-900/60 border border-white/[0.06] px-1.5 py-0.5 rounded">
+                <Clock size={11} className="text-zinc-500" />
                 {currentTime} IST
               </span>
             </>
@@ -62,17 +62,17 @@ export function PageHeader({
         </div>
       </div>
 
-      <div className="flex items-center gap-2.5 flex-wrap">
+      <div className="flex items-center gap-2 flex-wrap shrink-0">
         {children}
         {onRefresh && (
           <button
             onClick={onRefresh}
             disabled={isRefreshing}
-            className="btn-interactive flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.08)] border border-[rgba(255,255,255,0.08)] hover:border-[rgba(45,244,255,0.25)] text-[#a1a1aa] hover:text-foreground transition-all cursor-pointer disabled:opacity-50"
-            title="Refresh telemetry"
+            className="btn-interactive inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] text-zinc-300 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+            title="Refresh data"
           >
-            <RefreshCw size={13} className={isRefreshing ? 'animate-spin text-primary' : ''} />
-            <span className="hidden sm:inline">Refresh</span>
+            <RefreshCw size={12} className={isRefreshing ? 'animate-spin text-zinc-400' : 'text-zinc-400'} />
+            <span>Refresh</span>
           </button>
         )}
       </div>

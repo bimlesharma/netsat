@@ -4,9 +4,8 @@ import React, { useEffect, useState, useCallback } from 'react';
 import {
   Network,
   Server,
-  Zap,
+  Activity,
   Search,
-  RefreshCw,
   GitFork,
   Radio,
   ExternalLink,
@@ -14,9 +13,7 @@ import {
   Check,
   X,
   Wifi,
-  Circle,
   Clock,
-  Smartphone,
 } from 'lucide-react';
 import { TopologyGraph, TopologyNode, RouterData, DeviceData } from '@/components/topology-graph';
 import { PageHeader } from '@/components/ui/page-header';
@@ -69,7 +66,7 @@ export default function TopologyPage() {
   const copyToClipboard = (text: string, field: string) => {
     navigator.clipboard.writeText(text);
     setCopiedField(field);
-    setTimeout(() => setCopiedField(null), 2000);
+    setTimeout(() => setCopiedField(null), 1500);
   };
 
   const onlineRouters = routers.filter(r => r.is_online === 1).length;
@@ -77,336 +74,324 @@ export default function TopologyPage() {
   const avgLatency =
     routers.filter(r => r.is_online === 1 && r.latency_ms > 0).reduce((s, r, _, a) => s + r.latency_ms / a.length, 0);
 
-  // Clients connected to selected router (if a router is selected)
   const connectedClients = selectedNode && (selectedNode.type === 'main_router' || selectedNode.type === 'ap')
     ? devices.filter(d => d.label === selectedNode.label)
     : [];
 
   return (
-    <div>
+    <div className="flex flex-col md:h-full md:min-h-0">
       <PageHeader
-        title="Network Topology Map"
-        subtitle="Live mesh layout & physical device association across all 4 access points"
+        title="Network Topology"
+        subtitle="Physical mesh layout & host associations across 4 access points"
         icon={Network}
         onRefresh={fetchData}
         isRefreshing={isRefreshing}
       >
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
           {currentIp && (
-            <Badge variant="cyan" className="hidden sm:inline-flex font-semibold">
-              You: {currentIp}
-            </Badge>
+            <div className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded bg-zinc-900 border border-white/[0.08] text-xs font-mono text-zinc-300">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>You: {currentIp}</span>
+            </div>
           )}
 
-          {/* Layout Mode Toggle */}
-          <div className="flex bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] p-1 rounded-xl gap-1">
+          {/* Layout Mode Segmented Control */}
+          <div className="flex bg-zinc-900/80 border border-white/[0.08] p-0.5 rounded-md gap-0.5">
             <button
               onClick={() => setLayoutMode('tree')}
-              className={`btn-interactive flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+              className={`btn-interactive flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium cursor-pointer ${
                 layoutMode === 'tree'
-                  ? 'bg-[rgba(45,244,255,0.15)] text-primary'
-                  : 'text-muted-foreground hover:text-foreground'
+                  ? 'bg-zinc-800 text-white shadow-xs'
+                  : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <GitFork size={13} />
-              <span className="hidden sm:inline">Tree View</span>
+              <GitFork size={12} />
+              <span className="hidden sm:inline">Tree</span>
             </button>
             <button
               onClick={() => setLayoutMode('radial')}
-              className={`btn-interactive flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer ${
+              className={`btn-interactive flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium cursor-pointer ${
                 layoutMode === 'radial'
-                  ? 'bg-[rgba(45,244,255,0.15)] text-primary'
-                  : 'text-muted-foreground hover:text-foreground'
+                  ? 'bg-zinc-800 text-white shadow-xs'
+                  : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <Radio size={13} />
-              <span className="hidden sm:inline">Radial Orbit</span>
+              <Radio size={12} />
+              <span className="hidden sm:inline">Radial</span>
             </button>
           </div>
 
-          {/* Active Only Filter */}
+          {/* Active Filter */}
           <button
             onClick={() => setActiveOnly(v => !v)}
-            className={`btn-interactive px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer border ${
+            className={`btn-interactive px-2 py-1 rounded text-xs font-mono font-medium cursor-pointer border ${
               activeOnly
-                ? 'bg-[rgba(16,185,129,0.12)] border-[rgba(16,185,129,0.3)] text-[#34d399]'
-                : 'bg-[rgba(255,255,255,0.04)] border-[rgba(255,255,255,0.08)] text-muted-foreground hover:text-foreground'
+                ? 'bg-zinc-800 border-white/[0.15] text-white'
+                : 'bg-zinc-900/50 border-white/[0.06] text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            {activeOnly ? '● Active Only' : '○ All Devices'}
+            {activeOnly ? '● Active' : '○ All'}
           </button>
         </div>
       </PageHeader>
 
-      <div className="flex-1 min-h-0 flex flex-col md:rounded-[1.25rem] md:border md:border-[rgba(45,244,255,0.15)] bg-[#09090c]/95 backdrop-blur-3xl shadow-[0_0_50px_rgba(45,244,255,0.05)] p-4 sm:p-5 overflow-hidden">
-        <div className="h-full overflow-y-auto custom-scrollbar pr-1">
-          {loading ? (
-            <div className="space-y-6">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                <StatCardSkeleton />
-                <StatCardSkeleton />
-                <StatCardSkeleton />
-                <StatCardSkeleton />
-              </div>
+      <div className="flex-1 min-h-0 flex flex-col space-y-3 overflow-y-auto">
+        {loading ? (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <StatCardSkeleton />
+              <StatCardSkeleton />
+              <StatCardSkeleton />
+              <StatCardSkeleton />
             </div>
-          ) : (
-            <>
-              {/* Summary KPIs */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-                <StatCard
-                  label="Access Points"
-                  value={`${onlineRouters} / ${routers.length}`}
-                  subtitle="All 4 routers responding"
-                  icon={Server}
-                  color={onlineRouters === routers.length ? '#10b981' : '#f43f5e'}
-                />
-                <StatCard
-                  label="Connected Clients"
-                  value={devices.length}
-                  subtitle="Total nodes discovered"
-                  icon={Wifi}
-                  color="#2df4ff"
-                />
-                <StatCard
-                  label="Active Clients (5m)"
-                  value={activeDevices}
-                  subtitle="Transmitting packets"
-                  icon={Circle}
-                  color="#10b981"
-                />
-                <StatCard
-                  label="Mesh Latency"
-                  value={avgLatency > 0 ? `${Math.round(avgLatency)} ms` : '—'}
-                  subtitle="Average AP ping"
-                  icon={Zap}
-                  color="#f59e0b"
+          </div>
+        ) : (
+          <>
+            {/* Top KPI Metrics */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
+              <StatCard
+                label="Access Points"
+                value={`${onlineRouters} / ${routers.length}`}
+                subtitle="Online AP Nodes"
+                icon={Server}
+                badge={<Badge variant="online" dot>{onlineRouters} Active</Badge>}
+              />
+              <StatCard
+                label="Total Hosts"
+                value={devices.length}
+                subtitle="Discovered on LAN"
+                icon={Wifi}
+              />
+              <StatCard
+                label="Active (5m)"
+                value={activeDevices}
+                subtitle="Transmitting packets"
+                icon={Activity}
+              />
+              <StatCard
+                label="Mesh Latency"
+                value={avgLatency > 0 ? `${avgLatency.toFixed(1)} ms` : '—'}
+                subtitle="Average ping response"
+                icon={Clock}
+              />
+            </div>
+
+            {/* Search Toolbar */}
+            <div className="relative max-w-md shrink-0">
+              <Search
+                size={13}
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none"
+              />
+              <input
+                type="text"
+                placeholder="Search nodes by IP, MAC, hostname..."
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                className="w-full pl-8 pr-3 py-1.5 bg-zinc-900/90 border border-white/[0.08] focus:border-white/[0.2] rounded-md text-xs text-zinc-100 placeholder-zinc-500 outline-none transition-colors font-mono"
+              />
+            </div>
+
+            {/* Graph + Inspector Drawer */}
+            <div className={`grid gap-3 flex-1 min-h-0 ${selectedNode ? 'grid-cols-1 lg:grid-cols-3' : 'grid-cols-1'}`}>
+              <div className={selectedNode ? 'lg:col-span-2' : 'w-full'}>
+                <TopologyGraph
+                  routers={routers}
+                  devices={devices}
+                  selectedNodeId={selectedNode?.id ?? null}
+                  onSelectNode={setSelectedNode}
+                  layoutMode={layoutMode}
+                  filterQuery={search}
+                  activeOnly={activeOnly}
+                  currentDeviceIp={currentIp}
                 />
               </div>
 
-              {/* Search Input Bar */}
-              <div className="relative mb-4 max-w-md">
-                <Search
-                  size={14}
-                  className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
-                />
-                <input
-                  type="text"
-                  placeholder="Search nodes by IP, MAC, hostname, vendor..."
-                  value={search}
-                  onChange={e => setSearch(e.target.value)}
-                  className="w-full pl-9 pr-4 py-2 bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.06)] focus:bg-[rgba(255,255,255,0.07)] border border-[rgba(255,255,255,0.08)] focus:border-[rgba(45,244,255,0.3)] rounded-xl text-sm text-foreground placeholder-[#71717a] outline-none transition-all"
-                />
-              </div>
-
-              {/* Main Layout: Responsive Grid (Canvas + Slide-over / Bottom Drawer) */}
-              <div className={`grid gap-6 transition-all duration-300 ${selectedNode ? 'grid-cols-1 lg:grid-cols-3' : 'grid-cols-1'}`}>
-                {/* Canvas Container */}
-                <div className={selectedNode ? 'lg:col-span-2' : 'w-full'}>
-                  <TopologyGraph
-                    routers={routers}
-                    devices={devices}
-                    selectedNodeId={selectedNode?.id ?? null}
-                    onSelectNode={setSelectedNode}
-                    layoutMode={layoutMode}
-                    filterQuery={search}
-                    activeOnly={activeOnly}
-                    currentDeviceIp={currentIp}
-                  />
-                </div>
-
-                {/* Slide-over Node Inspector Drawer */}
-                {selectedNode && (
-                  <div className="glass-card p-5 sm:p-6 rounded-2xl flex flex-col max-h-[680px] overflow-y-auto border border-[rgba(45,244,255,0.25)] shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-                    {/* Drawer Header */}
-                    <div className="flex items-start justify-between gap-3 mb-4 pb-4 border-b border-[rgba(255,255,255,0.06)]">
-                      <div>
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Badge variant={selectedNode.type === 'gateway' ? 'purple' : selectedNode.type === 'main_router' ? 'cyan' : selectedNode.type === 'ap' ? 'cyan' : 'online'}>
-                            {selectedNode.type.replace('_', ' ').toUpperCase()}
-                          </Badge>
-                          {(isCurrentDevice(selectedNode.ip) || (selectedNode.mac && isCurrentDevice(selectedNode.mac))) && (
-                            <Badge variant="cyan" className="font-bold">
-                              ★ This Device (You)
-                            </Badge>
-                          )}
-                        </div>
-                        <h3 className="text-lg font-extrabold text-foreground mt-2 truncate">
-                          {selectedNode.label}
-                        </h3>
+              {/* Node Inspector Drawer */}
+              {selectedNode && (
+                <div className="surface-card p-4 rounded-md flex flex-col max-h-[620px] overflow-y-auto animate-fade-in">
+                  <div className="flex items-start justify-between gap-2 pb-3 mb-3 border-b border-white/[0.08]">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <Badge variant="neutral">
+                          {selectedNode.type.replace('_', ' ').toUpperCase()}
+                        </Badge>
+                        {(isCurrentDevice(selectedNode.ip) || (selectedNode.mac && isCurrentDevice(selectedNode.mac))) && (
+                          <span className="text-[10px] font-mono bg-zinc-800 border border-white/[0.1] text-blue-400 px-1.5 py-0.5 rounded">
+                            This Device
+                          </span>
+                        )}
                       </div>
-                      <button
-                        onClick={() => setSelectedNode(null)}
-                        className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-[rgba(255,255,255,0.06)] transition-colors cursor-pointer"
-                        aria-label="Close details"
-                      >
-                        <X size={16} />
-                      </button>
+                      <h3 className="text-sm font-semibold text-white mt-1.5 truncate">
+                        {selectedNode.label}
+                      </h3>
+                    </div>
+                    <button
+                      onClick={() => setSelectedNode(null)}
+                      className="p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+                      aria-label="Close inspector"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 mb-3 text-xs">
+                    <span className={`w-1.5 h-1.5 rounded-full ${selectedNode.isOnline ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                    <span className={`font-mono text-[11px] ${selectedNode.isOnline ? 'text-emerald-400' : 'text-red-400'}`}>
+                      {selectedNode.isOnline ? 'Active on Network' : 'Offline / Unreachable'}
+                    </span>
+                  </div>
+
+                  {/* Metadata Fields */}
+                  <div className="space-y-2 mb-4">
+                    {/* IP */}
+                    <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                      <span className="text-[10px] font-mono text-zinc-500 uppercase block">IP Address</span>
+                      <div className="flex items-center justify-between mt-0.5">
+                        <span className="font-mono text-xs text-zinc-200">{selectedNode.ip}</span>
+                        <button
+                          onClick={() => copyToClipboard(selectedNode.ip, 'ip')}
+                          className="btn-interactive p-1 text-zinc-400 hover:text-white cursor-pointer"
+                          title="Copy IP"
+                        >
+                          {copiedField === 'ip' ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                        </button>
+                      </div>
                     </div>
 
-                    {/* Status Indicator */}
-                    <div className="flex items-center gap-2 mb-4">
-                      <span
-                        className={`w-2.5 h-2.5 rounded-full ${selectedNode.isOnline ? 'bg-[#10b981] pulse-green' : 'bg-[#f43f5e] pulse-red'}`}
-                      />
-                      <span className={`text-xs font-semibold ${selectedNode.isOnline ? 'text-[#34d399]' : 'text-[#fda4af]'}`}>
-                        {selectedNode.isOnline ? 'Active on Network' : 'Offline / Unreachable'}
-                      </span>
-                    </div>
-
-                    {/* Node Metadata Cards */}
-                    <div className="space-y-3 mb-5">
-                      {/* IP Address */}
-                      <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                        <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">IP Address</p>
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono text-sm font-semibold text-foreground">{selectedNode.ip}</span>
+                    {/* MAC */}
+                    {selectedNode.mac && (
+                      <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                        <span className="text-[10px] font-mono text-zinc-500 uppercase block">MAC Address</span>
+                        <div className="flex items-center justify-between mt-0.5">
+                          <span className="font-mono text-xs text-zinc-400 uppercase">{selectedNode.mac}</span>
                           <button
-                            onClick={() => copyToClipboard(selectedNode.ip, 'ip')}
-                            className="btn-interactive p-1 text-muted-foreground hover:text-primary cursor-pointer"
-                            title="Copy IP"
+                            onClick={() => copyToClipboard(selectedNode.mac!, 'mac')}
+                            className="btn-interactive p-1 text-zinc-400 hover:text-white cursor-pointer"
+                            title="Copy MAC"
                           >
-                            {copiedField === 'ip' ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                            {copiedField === 'mac' ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
                           </button>
                         </div>
                       </div>
-
-                      {/* MAC Address */}
-                      {selectedNode.mac && (
-                        <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">MAC Address</p>
-                          <div className="flex items-center justify-between">
-                            <span className="font-mono text-xs text-[#a1a1aa]">{selectedNode.mac}</span>
-                            <button
-                              onClick={() => copyToClipboard(selectedNode.mac!, 'mac')}
-                              className="btn-interactive p-1 text-muted-foreground hover:text-primary cursor-pointer"
-                              title="Copy MAC"
-                            >
-                              {copiedField === 'mac' ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Vendor / Hostname */}
-                      {(selectedNode.vendor || selectedNode.hostname) && (
-                        <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1">Vendor / Hostname</p>
-                          <p className="text-xs font-semibold text-foreground">
-                            {selectedNode.vendor || selectedNode.hostname}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Router Telemetry */}
-                      {selectedNode.latencyMs !== undefined && (
-                        <div className="grid grid-cols-2 gap-2">
-                          <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">Latency</p>
-                            <p className="text-base font-bold text-emerald-500">{Math.round(selectedNode.latencyMs)} ms</p>
-                          </div>
-                          <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">24H Uptime</p>
-                            <p className="text-base font-bold text-primary">{selectedNode.uptime24h ?? 100}%</p>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Last Seen */}
-                      {selectedNode.lastSeen && (
-                        <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">Last Seen (IST)</p>
-                          <p className="text-xs text-[#a1a1aa] flex items-center gap-1.5 mt-0.5">
-                            <Clock size={11} className="text-primary" />
-                            {formatDistanceIST(selectedNode.lastSeen)}
-                          </p>
-                        </div>
-                      )}
-
-                      {/* Assign Access Point Selector (for device nodes) */}
-                      {selectedNode.type === 'device' && selectedNode.mac && (
-                        <div className="p-3 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-                          <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">
-                            Connected Access Point
-                          </p>
-                          <select
-                            value={
-                              routers.find(r => r.label === devices.find(d => d.mac === selectedNode.mac)?.label)?.ip ||
-                              selectedNode.parentIp ||
-                              ''
-                            }
-                            onChange={async e => {
-                              const selectedIp = e.target.value;
-                              const selectedRouter = routers.find(r => r.ip === selectedIp);
-                              const newLabel = selectedRouter?.label || selectedIp;
-                              try {
-                                await fetch('/api/devices/assign', {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({ mac: selectedNode.mac, routerIp: selectedIp, label: newLabel }),
-                                });
-                                // Update devices state locally for immediate reactive graph update
-                                setDevices(prev =>
-                                  prev.map(d => (d.mac === selectedNode.mac ? { ...d, label: newLabel } : d))
-                                );
-                                setSelectedNode(prev =>
-                                  prev ? { ...prev, parentIp: selectedIp, parentLabel: newLabel } : null
-                                );
-                              } catch (err) {
-                                console.error('Failed to assign AP', err);
-                              }
-                            }}
-                            className="w-full px-2.5 py-1.5 rounded-lg bg-[rgba(255,255,255,0.05)] hover:bg-[rgba(255,255,255,0.08)] border border-[rgba(255,255,255,0.1)] text-xs text-foreground font-semibold outline-none cursor-pointer"
-                          >
-                            {routers.map(r => (
-                              <option key={r.id} value={r.ip} className="bg-card text-foreground">
-                                {r.label} ({r.ip})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Router Direct Access Button */}
-                    {(selectedNode.type === 'main_router' || selectedNode.type === 'ap') && (
-                      <a
-                        href={`http://${selectedNode.ip}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="btn-interactive flex items-center justify-center gap-2 w-full p-2.5 rounded-xl text-xs font-bold bg-[rgba(45,244,255,0.12)] hover:bg-[rgba(45,244,255,0.2)] border border-[rgba(45,244,255,0.25)] text-primary shadow-[0_0_15px_rgba(45,244,255,0.1)] no-underline mb-4 cursor-pointer"
-                      >
-                        <ExternalLink size={13} />
-                        <span>Open Router Admin Panel</span>
-                      </a>
                     )}
 
-                    {/* Connected Clients Sub-list */}
-                    {connectedClients.length > 0 && (
-                      <div className="pt-3 border-t border-[rgba(255,255,255,0.06)]">
-                        <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">
-                          Connected Clients ({connectedClients.length})
-                        </p>
-                        <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                          {connectedClients.map(c => (
-                            <div
-                              key={c.mac}
-                              className="flex items-center justify-between p-2 rounded-lg bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.04)] text-xs"
-                            >
-                              <span className="font-mono text-foreground text-[11px]">{c.ip}</span>
-                              <span className="text-muted-foreground text-[11px] truncate max-w-[120px]">
-                                {c.vendor || c.hostname || 'Device'}
-                              </span>
-                            </div>
-                          ))}
+                    {/* Vendor / Hostname */}
+                    {(selectedNode.vendor || selectedNode.hostname) && (
+                      <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                        <span className="text-[10px] font-mono text-zinc-500 uppercase block">Vendor / Hostname</span>
+                        <span className="text-xs text-zinc-200 block mt-0.5 truncate">
+                          {selectedNode.vendor || selectedNode.hostname}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Router Telemetry */}
+                    {selectedNode.latencyMs !== undefined && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                          <span className="text-[10px] font-mono text-zinc-500 uppercase block">Latency</span>
+                          <span className="text-xs font-mono font-semibold text-zinc-100">{Math.round(selectedNode.latencyMs)} ms</span>
+                        </div>
+                        <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                          <span className="text-[10px] font-mono text-zinc-500 uppercase block">24H Uptime</span>
+                          <span className="text-xs font-mono font-semibold text-zinc-100">{selectedNode.uptime24h ?? 100}%</span>
                         </div>
                       </div>
                     )}
+
+                    {/* Last Seen */}
+                    {selectedNode.lastSeen && (
+                      <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                        <span className="text-[10px] font-mono text-zinc-500 uppercase block">Last Seen</span>
+                        <span className="text-xs font-mono text-zinc-400 block mt-0.5">
+                          {formatDistanceIST(selectedNode.lastSeen)}
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Assign AP */}
+                    {selectedNode.type === 'device' && selectedNode.mac && (
+                      <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                        <span className="text-[10px] font-mono text-zinc-500 uppercase block mb-1">
+                          Assigned Access Point
+                        </span>
+                        <select
+                          value={
+                            routers.find(r => r.label === devices.find(d => d.mac === selectedNode.mac)?.label)?.ip ||
+                            selectedNode.parentIp ||
+                            ''
+                          }
+                          onChange={async e => {
+                            const selectedIp = e.target.value;
+                            const selectedRouter = routers.find(r => r.ip === selectedIp);
+                            const newLabel = selectedRouter?.label || selectedIp;
+                            try {
+                              await fetch('/api/devices/assign', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ mac: selectedNode.mac, routerIp: selectedIp, label: newLabel }),
+                              });
+                              setDevices(prev =>
+                                prev.map(d => (d.mac === selectedNode.mac ? { ...d, label: newLabel } : d))
+                              );
+                              setSelectedNode(prev =>
+                                prev ? { ...prev, parentIp: selectedIp, parentLabel: newLabel } : null
+                              );
+                            } catch (err) {
+                              console.error('Failed to assign AP', err);
+                            }
+                          }}
+                          className="w-full px-2 py-1 rounded bg-zinc-900 border border-white/[0.08] text-xs text-zinc-200 font-mono outline-none cursor-pointer"
+                        >
+                          {routers.map(r => (
+                            <option key={r.id} value={r.ip} className="bg-[#111114] text-zinc-200">
+                              {r.label} ({r.ip})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
+
+                  {/* Router Admin link */}
+                  {(selectedNode.type === 'main_router' || selectedNode.type === 'ap') && (
+                    <a
+                      href={`http://${selectedNode.ip}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn-interactive flex items-center justify-center gap-1.5 w-full py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-white/[0.08] text-xs font-medium text-white transition-colors no-underline mb-3"
+                    >
+                      <ExternalLink size={12} />
+                      <span>Open Admin Panel</span>
+                    </a>
+                  )}
+
+                  {/* Connected Clients */}
+                  {connectedClients.length > 0 && (
+                    <div className="pt-2 border-t border-white/[0.06]">
+                      <span className="text-[10px] font-mono text-zinc-500 uppercase block mb-1.5">
+                        Connected Clients ({connectedClients.length})
+                      </span>
+                      <div className="space-y-1 max-h-40 overflow-y-auto">
+                        {connectedClients.map(c => (
+                          <div
+                            key={c.mac}
+                            className="flex items-center justify-between p-1.5 rounded bg-zinc-900/40 text-xs font-mono"
+                          >
+                            <span className="text-zinc-300 text-[11px]">{c.ip}</span>
+                            <span className="text-zinc-500 text-[10px] truncate max-w-[110px]">
+                              {c.vendor || c.hostname || 'Host'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

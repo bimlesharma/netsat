@@ -2,10 +2,9 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { format } from 'date-fns';
-import { Activity, Search, ShieldCheck, ShieldAlert, Monitor, Globe, Filter, X } from 'lucide-react';
+import { Activity, Search, ShieldCheck, ShieldAlert, Monitor, Globe, Filter, X, Copy, Check } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import { formatIST } from '@/lib/time';
 
 type DnsLog = {
   timestamp: string;
@@ -42,17 +41,16 @@ export default function TrafficPage() {
   const [loading, setLoading] = useState(true);
   
   const [searchTerm, setSearchTerm] = useState('');
-  const debouncedSearchTerm = useDebounce(searchTerm, 500);
+  const debouncedSearchTerm = useDebounce(searchTerm, 400);
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [deviceFilter, setDeviceFilter] = useState<string>('all');
   
   const [isLive, setIsLive] = useState(true);
   const [limit, setLimit] = useState('200');
+  const [copiedDomain, setCopiedDomain] = useState(false);
   
   const [selectedLog, setSelectedLog] = useState<DnsLog | null>(null);
-  
-  // Custom popover state
   const [showFilters, setShowFilters] = useState(false);
   const filtersRef = useRef<HTMLDivElement>(null);
   
@@ -130,392 +128,323 @@ export default function TrafficPage() {
 
   const activeFilterCount = (statusFilter !== 'all' ? 1 : 0) + (typeFilter !== 'all' ? 1 : 0) + (deviceFilter !== 'all' ? 1 : 0);
 
+  const copyDomain = (domain: string) => {
+    navigator.clipboard.writeText(domain);
+    setCopiedDomain(true);
+    setTimeout(() => setCopiedDomain(false), 1500);
+  };
+
   return (
-    <div className="flex flex-col h-full relative">
+    <div className="flex flex-col md:h-full md:min-h-0">
       <PageHeader
-        title="Network Traffic"
-        subtitle="Live DNS requests intercepted by the worker"
+        title="DNS Traffic Stream"
+        subtitle="Real-time DNS queries and domain resolution inspection"
         icon={Globe}
         onRefresh={fetchLogs}
       >
-        <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3 w-full sm:w-auto">
-          <div className="relative w-full sm:w-[280px]">
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Live / Paused Button */}
+          <button
+            onClick={() => setIsLive(!isLive)}
+            className={`btn-interactive flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-medium cursor-pointer border ${
+              isLive
+                ? 'bg-zinc-900 border-emerald-500/30 text-emerald-400'
+                : 'bg-zinc-900 border-white/[0.08] text-zinc-400'
+            }`}
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${isLive ? 'bg-emerald-500' : 'bg-zinc-500'}`} />
+            <span>{isLive ? 'Live' : 'Paused'}</span>
+          </button>
+        </div>
+      </PageHeader>
+
+      <div className="flex-1 min-h-0 flex flex-col space-y-2.5 overflow-hidden">
+        {/* Toolbar: Search, Filters, Limit */}
+        <div className="surface-card p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
+          <div className="relative flex-1 max-w-md">
             <Search
-              size={14}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+              size={13}
+              className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none"
             />
-            <Input
+            <input
               type="text"
-              placeholder="Search domains or IPs..."
-              className="w-full pl-9 bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.06)] focus:bg-[rgba(255,255,255,0.07)] transition-all rounded-xl border-[rgba(255,255,255,0.08)] h-9 text-foreground placeholder-muted-foreground"
+              placeholder="Search domains or IP addresses..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              aria-label="Search traffic"
+              onChange={e => setSearchTerm(e.target.value)}
+              className="w-full pl-8 pr-3 py-1.5 bg-zinc-900/90 border border-white/[0.08] focus:border-white/[0.2] rounded-md text-xs text-zinc-100 placeholder-zinc-500 outline-none transition-colors font-mono"
             />
           </div>
-          
-          <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 relative" ref={filtersRef}>
+
+          <div className="flex items-center gap-2 shrink-0 relative" ref={filtersRef}>
+            {/* Filter Toggle Button */}
             <button
               onClick={() => setShowFilters(!showFilters)}
-              className={`flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold border h-9 transition-colors flex-1 sm:flex-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2df4ff]/50 ${
+              className={`btn-interactive flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border cursor-pointer ${
                 showFilters || activeFilterCount > 0
-                  ? 'bg-[rgba(45,244,255,0.1)] border-[#2df4ff]/30 text-foreground' 
-                  : 'bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.08)] border-[rgba(255,255,255,0.08)] text-foreground'
+                  ? 'bg-zinc-800 border-white/[0.2] text-white'
+                  : 'bg-zinc-900 border-white/[0.08] text-zinc-300 hover:text-white'
               }`}
             >
-              <Filter size={14} className={activeFilterCount > 0 || showFilters ? "text-[#2df4ff]" : "text-muted-foreground"} />
-              Filters
+              <Filter size={12} className={activeFilterCount > 0 ? 'text-white' : 'text-zinc-400'} />
+              <span>Filters</span>
               {activeFilterCount > 0 && (
-                <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] bg-[#2df4ff]/20 text-[#2df4ff] border-none font-bold">
+                <span className="px-1.5 py-0.2 rounded text-[10px] bg-white/[0.1] text-white font-mono">
                   {activeFilterCount}
                 </span>
               )}
             </button>
-            
-            {/* Custom Dropdown Popover */}
-            {showFilters && (
-              <div className="absolute right-0 top-[calc(100%+8px)] w-[280px] sm:w-[320px] bg-[#09090c]/95 backdrop-blur-xl border border-[rgba(255,255,255,0.1)] shadow-[0_10px_40px_rgba(0,0,0,0.5)] shadow-[#2df4ff]/5 p-4 rounded-2xl z-50 animate-in fade-in zoom-in-95 slide-in-from-top-2">
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className="font-semibold text-sm leading-none text-foreground">Refine Traffic</h4>
-                    {activeFilterCount > 0 && (
-                      <button onClick={clearFilters} className="text-[10px] text-muted-foreground hover:text-[#2df4ff] font-medium transition-colors">
-                        Clear all
-                      </button>
-                    )}
-                  </div>
-                  
-                  <div className="space-y-1.5">
-                    <label className="text-xs text-muted-foreground font-medium block">Status</label>
-                    <div className="relative">
-                      <select 
-                        value={statusFilter} 
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                        className="w-full h-9 pl-3 pr-8 bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.06)] rounded-xl border border-[rgba(255,255,255,0.08)] text-foreground text-sm focus:outline-none focus:border-[#2df4ff]/50 appearance-none cursor-pointer transition-colors"
-                      >
-                        <option value="all" className="bg-[#09090c] text-foreground">All Status</option>
-                        <option value="allowed" className="bg-[#09090c] text-foreground">Allowed Only</option>
-                        <option value="blocked" className="bg-[#09090c] text-foreground">Blocked Only</option>
-                      </select>
-                      <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none text-muted-foreground">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-                      </div>
-                    </div>
-                  </div>
-                  
-                  <div className="space-y-1.5">
-                    <label className="text-xs text-muted-foreground font-medium block">Record Type</label>
-                    <div className="relative">
-                      <select 
-                        value={typeFilter} 
-                        onChange={(e) => setTypeFilter(e.target.value)}
-                        className="w-full h-9 pl-3 pr-8 bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.06)] rounded-xl border border-[rgba(255,255,255,0.08)] text-foreground text-sm focus:outline-none focus:border-[#2df4ff]/50 appearance-none cursor-pointer transition-colors"
-                      >
-                        <option value="all" className="bg-[#09090c] text-foreground">All Types</option>
-                        {uniqueTypes.map(t => (
-                          <option key={t} value={t} className="bg-[#09090c] text-foreground">{t}</option>
-                        ))}
-                      </select>
-                      <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none text-muted-foreground">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-                      </div>
-                    </div>
-                  </div>
 
-                  <div className="space-y-1.5">
-                    <label className="text-xs text-muted-foreground font-medium block">Client Device</label>
-                    <div className="relative">
-                      <select 
-                        value={deviceFilter} 
-                        onChange={(e) => setDeviceFilter(e.target.value)}
-                        className="w-full h-9 pl-3 pr-8 bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.06)] rounded-xl border border-[rgba(255,255,255,0.08)] text-foreground text-sm focus:outline-none focus:border-[#2df4ff]/50 appearance-none cursor-pointer transition-colors"
-                      >
-                        <option value="all" className="bg-[#09090c] text-foreground">All Devices</option>
-                        {devices.map(d => (
-                          <option key={d.mac} value={d.mac} className="bg-[#09090c] text-foreground">{d.label || d.hostname || d.mac}</option>
-                        ))}
-                      </select>
-                      <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none text-muted-foreground">
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-                      </div>
-                    </div>
-                  </div>
+            {/* Filter Dropdown Popover */}
+            {showFilters && (
+              <div className="absolute right-0 top-[calc(100%+6px)] w-64 bg-[#111114] border border-white/[0.12] shadow-2xl p-3.5 rounded-md z-50 animate-fade-in space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-white/[0.06]">
+                  <span className="text-xs font-semibold text-white">Filter Queries</span>
+                  {activeFilterCount > 0 && (
+                    <button
+                      onClick={clearFilters}
+                      className="text-[10px] text-zinc-400 hover:text-white font-mono cursor-pointer"
+                    >
+                      Clear all
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono text-zinc-400 uppercase">Status</label>
+                  <select
+                    value={statusFilter}
+                    onChange={e => setStatusFilter(e.target.value)}
+                    className="w-full px-2 py-1 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-200 font-mono outline-none"
+                  >
+                    <option value="all">All Queries</option>
+                    <option value="allowed">Allowed Only</option>
+                    <option value="blocked">Blocked Only</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono text-zinc-400 uppercase">Record Type</label>
+                  <select
+                    value={typeFilter}
+                    onChange={e => setTypeFilter(e.target.value)}
+                    className="w-full px-2 py-1 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-200 font-mono outline-none"
+                  >
+                    <option value="all">All Types</option>
+                    {uniqueTypes.map(t => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono text-zinc-400 uppercase">Device</label>
+                  <select
+                    value={deviceFilter}
+                    onChange={e => setDeviceFilter(e.target.value)}
+                    className="w-full px-2 py-1 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-200 font-mono outline-none"
+                  >
+                    <option value="all">All Devices</option>
+                    {devices.map(d => (
+                      <option key={d.mac} value={d.mac}>
+                        {d.label || d.hostname || d.mac}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
             )}
 
-            <button
-              onClick={() => setIsLive(!isLive)}
-              className={`flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-bold cursor-pointer transition-all h-9 flex-1 sm:flex-none ${
-                isLive 
-                  ? 'bg-[rgba(16,185,129,0.12)] hover:bg-[rgba(16,185,129,0.2)] border border-[rgba(16,185,129,0.3)] text-emerald-400 shadow-[0_0_15px_rgba(16,185,129,0.15)]'
-                  : 'bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.08)] text-muted-foreground border border-[rgba(255,255,255,0.08)]'
-              }`}
-              aria-label={isLive ? "Pause live updates" : "Resume live updates"}
-            >
-              <Activity size={14} className={isLive ? 'animate-pulse' : ''} />
-              <span>{isLive ? 'Live' : 'Paused'}</span>
-            </button>
+            {/* Limit Selector */}
+            <div className="flex items-center gap-1.5 text-xs text-zinc-400 font-mono">
+              <span>Limit:</span>
+              <select
+                value={limit}
+                onChange={e => setLimit(e.target.value)}
+                className="px-2 py-1 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-200 font-mono outline-none cursor-pointer"
+              >
+                <option value="100">100</option>
+                <option value="200">200</option>
+                <option value="500">500</option>
+              </select>
+            </div>
           </div>
         </div>
-      </PageHeader>
 
-      <div className="flex-1 min-h-0 flex flex-col md:rounded-[1.25rem] md:border md:border-[rgba(45,244,255,0.15)] bg-[#09090c]/95 backdrop-blur-3xl shadow-[0_0_50px_rgba(45,244,255,0.05)] overflow-hidden mt-4 md:mt-0 relative">
-        <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-[#2df4ff]/30 to-transparent pointer-events-none" />
-        
-        <div className="overflow-x-auto h-full overflow-y-auto custom-scrollbar">
-          <table className="w-full text-left border-collapse min-w-[700px]">
-            <thead className="sticky top-0 bg-[#09090c]/95 backdrop-blur-xl z-10 shadow-sm border-b border-[rgba(255,255,255,0.08)]">
-              <tr>
-                <th className="px-4 py-3.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Time</th>
-                <th className="px-4 py-3.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Client</th>
-                <th className="px-4 py-3.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Request</th>
-                <th className="px-4 py-3.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Type</th>
-                <th className="px-4 py-3.5 text-[11px] font-bold text-muted-foreground uppercase tracking-wider">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[rgba(255,255,255,0.05)]">
-              {loading && logs.length === 0 ? (
+        {/* DNS Table */}
+        <div className="surface-card overflow-hidden flex-1 min-h-0 flex flex-col">
+          <div className="overflow-x-auto flex-1 overflow-y-auto custom-scrollbar">
+            <table className="w-full text-left border-collapse min-w-[700px]">
+              <thead className="sticky top-0 bg-zinc-900/90 backdrop-blur-md z-10 border-b border-white/[0.08]">
                 <tr>
-                  <td colSpan={5} className="px-4 py-16 text-center text-muted-foreground">
-                    <Activity size={24} className="animate-spin mx-auto mb-3 opacity-50" />
-                    <p className="text-sm">Listening for DNS traffic...</p>
-                  </td>
+                  <th className="px-3.5 py-2.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Time</th>
+                  <th className="px-3.5 py-2.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Status</th>
+                  <th className="px-3.5 py-2.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Domain</th>
+                  <th className="px-3.5 py-2.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Type</th>
+                  <th className="px-3.5 py-2.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Client</th>
                 </tr>
-              ) : logs.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-4 py-20 text-center text-muted-foreground">
-                    <Search size={32} className="mx-auto mb-4 opacity-20" />
-                    <h3 className="text-sm font-semibold text-foreground mb-1">No traffic found</h3>
-                    <p className="text-xs text-muted-foreground mb-4">
-                      Try adjusting your filters or search terms to find what you're looking for.
-                    </p>
-                    <Button variant="outline" size="sm" onClick={clearFilters} className="rounded-full bg-[rgba(255,255,255,0.04)] border-[rgba(255,255,255,0.08)] hover:bg-[rgba(255,255,255,0.08)] text-foreground">
-                      Clear all filters
-                    </Button>
-                  </td>
-                </tr>
-              ) : (
-                logs.map((log, idx) => {
-                  const isBlocked = log.action === 'blocked' || log.action.startsWith('Filtered');
-                  const keyStr = `${log.timestamp}-${log.device_mac}-${log.domain}-${idx}`;
-                  
-                  return (
-                    <tr 
-                      key={keyStr} 
-                      className="hover:bg-[rgba(255,255,255,0.04)] transition-all duration-200 group cursor-pointer animate-fade-in hover:translate-x-1"
-                      onClick={() => setSelectedLog(log)}
-                    >
-                      <td className="px-4 py-3.5 whitespace-nowrap text-[11px] text-muted-foreground font-mono">
-                        {format(new Date(log.timestamp.replace(' ', 'T') + 'Z'), 'MMM dd, HH:mm:ss')}
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <div className="flex items-center gap-3">
-                          <div className="p-1.5 bg-[rgba(255,255,255,0.04)] rounded-md group-hover:bg-[rgba(255,255,255,0.08)] transition-colors border border-[rgba(255,255,255,0.04)]">
-                            <Monitor size={14} className="text-muted-foreground" />
+              </thead>
+              <tbody className="divide-y divide-white/[0.04]">
+                {loading && logs.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-16 text-center text-xs text-zinc-500 font-mono">
+                      Connecting to DNS stream...
+                    </td>
+                  </tr>
+                ) : logs.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-16 text-center text-xs text-zinc-500 font-mono">
+                      No DNS queries recorded matching the current filter
+                    </td>
+                  </tr>
+                ) : (
+                  logs.map((log, idx) => {
+                    const isBlocked = log.action === 'blocked' || log.action.startsWith('Filtered');
+                    const keyStr = `${log.timestamp}-${log.device_mac}-${log.domain}-${idx}`;
+
+                    return (
+                      <tr
+                        key={keyStr}
+                        onClick={() => setSelectedLog(log)}
+                        className="hover:bg-zinc-800/40 transition-colors duration-100 cursor-pointer"
+                      >
+                        <td className="px-3.5 py-2 whitespace-nowrap text-[11px] text-zinc-400 font-mono">
+                          {format(new Date(log.timestamp.replace(' ', 'T') + 'Z'), 'HH:mm:ss')}
+                        </td>
+                        <td className="px-3.5 py-2 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`w-1.5 h-1.5 rounded-full ${isBlocked ? 'bg-red-500' : 'bg-emerald-500'}`} />
+                            <span className={`text-[11px] font-mono font-medium ${isBlocked ? 'text-red-400' : 'text-emerald-400'}`}>
+                              {isBlocked ? 'Blocked' : 'Allowed'}
+                            </span>
                           </div>
-                          <div className="flex flex-col">
-                            <span className="text-xs font-semibold text-foreground">{log.hostname || log.device_ip}</span>
-                            <span className="text-[10px] text-muted-foreground uppercase">{log.device_mac}</span>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-2">
-                          <Globe size={12} className="text-muted-foreground shrink-0" />
-                          <span className="text-sm font-medium text-foreground truncate max-w-md" title={log.domain}>
+                        </td>
+                        <td className="px-3.5 py-2 max-w-sm truncate">
+                          <span className="text-xs font-mono text-zinc-200 font-medium truncate block" title={log.domain}>
                             {log.domain}
                           </span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span className="px-1.5 py-0.5 rounded bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] text-[10px] font-mono text-muted-foreground">
-                          {log.type}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <div className="flex flex-col gap-0.5">
-                          <div className="flex items-center gap-1.5">
-                            {isBlocked ? (
-                              <>
-                                <ShieldAlert size={14} className="text-rose-500 drop-shadow-[0_0_5px_rgba(244,63,94,0.4)]" />
-                                <span className="text-xs text-rose-500 font-medium drop-shadow-[0_0_5px_rgba(244,63,94,0.2)]">Blocked</span>
-                              </>
-                            ) : (
-                              <>
-                                <ShieldCheck size={14} className="text-emerald-500 drop-shadow-[0_0_5px_rgba(16,185,129,0.4)]" />
-                                <span className="text-xs text-emerald-500 font-medium drop-shadow-[0_0_5px_rgba(16,185,129,0.2)]">Allowed</span>
-                              </>
-                            )}
-                          </div>
-                          {log.action !== 'allowed' && log.action !== 'blocked' && (
-                            <span className="text-[9px] text-muted-foreground ml-[22px] opacity-70">
-                              {log.action.replace('Filtered', '').replace('NotFiltered', '') || log.action}
+                        </td>
+                        <td className="px-3.5 py-2 whitespace-nowrap">
+                          <span className="px-1.5 py-0.5 rounded bg-zinc-800 border border-white/[0.06] text-[10px] font-mono text-zinc-300">
+                            {log.type}
+                          </span>
+                        </td>
+                        <td className="px-3.5 py-2 whitespace-nowrap">
+                          <div className="flex flex-col">
+                            <span className="text-xs font-medium text-zinc-200 truncate">
+                              {log.hostname || log.device_ip}
                             </span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-      
-      {/* Footer controls */}
-      <div className="flex items-center justify-between mt-3 px-1">
-        <span className="text-xs text-muted-foreground font-medium">
-          Showing <span className="text-foreground">{logs.length}</span> entries
-        </span>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-muted-foreground">Rows per fetch</span>
-          <div className="relative">
-            <select 
-              value={limit} 
-              onChange={(e) => setLimit(e.target.value)}
-              className="h-7 pl-2 pr-6 text-xs bg-[rgba(255,255,255,0.04)] hover:bg-[rgba(255,255,255,0.06)] rounded-lg border border-[rgba(255,255,255,0.08)] text-foreground focus:outline-none focus:border-[#2df4ff]/50 appearance-none cursor-pointer transition-colors"
-            >
-              <option value="100" className="bg-[#09090c]">100</option>
-              <option value="200" className="bg-[#09090c]">200</option>
-              <option value="500" className="bg-[#09090c]">500</option>
-              <option value="1000" className="bg-[#09090c]">1000</option>
-            </select>
-            <div className="absolute inset-y-0 right-1.5 flex items-center pointer-events-none text-muted-foreground">
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-            </div>
+                            <span className="text-[10px] text-zinc-500 font-mono uppercase">
+                              {log.device_mac}
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
+
+        {/* Footer Entry Count */}
+        <div className="flex items-center justify-between text-xs font-mono text-zinc-500 px-1 shrink-0">
+          <span>{logs.length} entries displayed</span>
+          <span>Auto-refreshing every 3s</span>
+        </div>
       </div>
-      
-      {/* Slide-out Log Details (Native Implementation) */}
-      <div 
-        className={`fixed inset-0 z-50 pointer-events-none ${selectedLog ? 'visible' : 'invisible'}`}
-      >
-        {/* Backdrop */}
-        <div 
-          className={`absolute inset-0 bg-black/40 backdrop-blur-sm transition-opacity duration-300 pointer-events-auto ${selectedLog ? 'opacity-100' : 'opacity-0'}`}
-          onClick={() => setSelectedLog(null)}
-          aria-hidden="true"
-        />
-        
-        {/* Panel */}
-        <div 
-          className={`absolute right-0 top-0 bottom-0 w-full sm:max-w-md bg-[#09090c]/95 backdrop-blur-2xl border-l border-[rgba(45,244,255,0.15)] shadow-[-20px_0_50px_rgba(0,0,0,0.5)] p-6 overflow-y-auto custom-scrollbar transition-transform duration-300 ease-out pointer-events-auto flex flex-col ${
-            selectedLog ? 'translate-x-0' : 'translate-x-full'
-          }`}
-        >
-          <div className="flex items-start justify-between mb-8 shrink-0">
+
+      {/* Slide-out Log Inspector Panel */}
+      {selectedLog && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
+            onClick={() => setSelectedLog(null)}
+          />
+          <div className="relative w-full sm:max-w-md h-full bg-[#111114] border-l border-white/[0.08] shadow-2xl p-5 overflow-y-auto z-10 animate-fade-in flex flex-col justify-between">
             <div>
-              <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground mb-1">
-                <Globe className="text-[#2df4ff]" size={18} />
-                DNS Request Details
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Detailed telemetry for the selected query.
-              </p>
+              <div className="flex items-start justify-between gap-2 pb-3 mb-4 border-b border-white/[0.08]">
+                <div>
+                  <h2 className="text-sm font-semibold text-white">DNS Query Inspector</h2>
+                  <p className="text-xs text-zinc-400 mt-0.5">Telemetry and packet details</p>
+                </div>
+                <button
+                  onClick={() => setSelectedLog(null)}
+                  className="p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              {/* Status Indicator */}
+              <div className="mb-4">
+                <div className="flex items-center gap-2 p-2.5 rounded bg-zinc-900/60 border border-white/[0.04]">
+                  <span className={`w-2 h-2 rounded-full ${selectedLog.action === 'blocked' ? 'bg-red-500' : 'bg-emerald-500'}`} />
+                  <span className="text-xs font-mono font-semibold text-zinc-200">
+                    Resolution: {selectedLog.action}
+                  </span>
+                </div>
+              </div>
+
+              {/* Fields */}
+              <div className="space-y-2.5">
+                {/* Domain */}
+                <div className="p-2.5 rounded bg-zinc-900/60 border border-white/[0.04]">
+                  <span className="text-[10px] font-mono text-zinc-500 uppercase block">Domain</span>
+                  <div className="flex items-center justify-between mt-1">
+                    <span className="text-xs font-mono text-zinc-100 break-all">{selectedLog.domain}</span>
+                    <button
+                      onClick={() => copyDomain(selectedLog.domain)}
+                      className="btn-interactive p-1 text-zinc-400 hover:text-white cursor-pointer shrink-0 ml-2"
+                      title="Copy Domain"
+                    >
+                      {copiedDomain ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Type & Timestamp */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="p-2.5 rounded bg-zinc-900/60 border border-white/[0.04]">
+                    <span className="text-[10px] font-mono text-zinc-500 uppercase block">Record Type</span>
+                    <span className="text-xs font-mono text-zinc-100 font-semibold mt-0.5 block">{selectedLog.type}</span>
+                  </div>
+                  <div className="p-2.5 rounded bg-zinc-900/60 border border-white/[0.04]">
+                    <span className="text-[10px] font-mono text-zinc-500 uppercase block">Timestamp</span>
+                    <span className="text-xs font-mono text-zinc-400 mt-0.5 block">
+                      {format(new Date(selectedLog.timestamp.replace(' ', 'T') + 'Z'), 'HH:mm:ss')}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Client Device */}
+                <div className="p-2.5 rounded bg-zinc-900/60 border border-white/[0.04] space-y-1.5">
+                  <span className="text-[10px] font-mono text-zinc-500 uppercase block">Client Device</span>
+                  <div className="flex justify-between text-xs font-mono">
+                    <span className="text-zinc-500">Hostname:</span>
+                    <span className="text-zinc-200">{selectedLog.hostname || 'Unknown'}</span>
+                  </div>
+                  <div className="flex justify-between text-xs font-mono">
+                    <span className="text-zinc-500">IP:</span>
+                    <span className="text-zinc-200">{selectedLog.device_ip}</span>
+                  </div>
+                  <div className="flex justify-between text-xs font-mono">
+                    <span className="text-zinc-500">MAC:</span>
+                    <span className="text-zinc-400 uppercase">{selectedLog.device_mac}</span>
+                  </div>
+                </div>
+              </div>
             </div>
-            <button 
+
+            <button
               onClick={() => setSelectedLog(null)}
-              className="p-2 -mr-2 -mt-2 rounded-lg bg-[rgba(255,255,255,0.05)] hover:bg-[rgba(255,255,255,0.1)] transition-colors text-muted-foreground hover:text-foreground"
-              aria-label="Close panel"
+              className="btn-interactive w-full py-2 rounded bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white transition-colors cursor-pointer mt-4"
             >
-              <X size={16} />
+              Close Inspector
             </button>
           </div>
-          
-          {selectedLog && (
-            <div className="space-y-6 flex-1">
-              <div className="space-y-3">
-                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Query</h3>
-                <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)] rounded-xl p-4 flex flex-col gap-2 hover:bg-[rgba(255,255,255,0.03)] transition-colors">
-                  <div className="flex justify-between items-start border-b border-[rgba(255,255,255,0.05)] pb-3">
-                    <span className="text-xs font-semibold text-muted-foreground">Domain</span>
-                    <span className="text-sm font-medium text-foreground text-right break-all ml-4 selection:bg-[#2df4ff]/30">
-                      {selectedLog.domain}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center border-b border-[rgba(255,255,255,0.05)] py-2">
-                    <span className="text-xs font-semibold text-muted-foreground">Type</span>
-                    <span className="text-xs font-mono px-2 py-0.5 bg-[rgba(255,255,255,0.05)] rounded-md text-foreground border border-[rgba(255,255,255,0.05)]">
-                      {selectedLog.type}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center pt-1">
-                    <span className="text-xs font-semibold text-muted-foreground">Timestamp</span>
-                    <span className="text-xs text-foreground font-mono">
-                      {format(new Date(selectedLog.timestamp.replace(' ', 'T') + 'Z'), 'PPpp')}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Client Device</h3>
-                <div className="bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)] rounded-xl p-4 flex flex-col gap-2 hover:bg-[rgba(255,255,255,0.03)] transition-colors">
-                  <div className="flex justify-between items-center border-b border-[rgba(255,255,255,0.05)] pb-3">
-                    <span className="text-xs font-semibold text-muted-foreground">Hostname</span>
-                    <span className="text-sm font-medium text-foreground">
-                      {selectedLog.hostname || 'Unknown'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center border-b border-[rgba(255,255,255,0.05)] py-2">
-                    <span className="text-xs font-semibold text-muted-foreground">IP Address</span>
-                    <span className="text-xs font-mono text-foreground selection:bg-[#2df4ff]/30">
-                      {selectedLog.device_ip}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center pt-1">
-                    <span className="text-xs font-semibold text-muted-foreground">MAC Address</span>
-                    <span className="text-xs font-mono text-muted-foreground uppercase selection:bg-[#2df4ff]/30">
-                      {selectedLog.device_mac}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <h3 className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Resolution</h3>
-                <div className={`border rounded-xl p-4 flex flex-col gap-2 transition-colors ${
-                  selectedLog.action === 'blocked' || selectedLog.action.startsWith('Filtered')
-                    ? 'bg-[rgba(244,63,94,0.05)] border-[rgba(244,63,94,0.15)] hover:bg-[rgba(244,63,94,0.08)]'
-                    : 'bg-[rgba(16,185,129,0.05)] border-[rgba(16,185,129,0.15)] hover:bg-[rgba(16,185,129,0.08)]'
-                }`}>
-                  <div className="flex items-center gap-2 mb-2">
-                    {selectedLog.action === 'blocked' || selectedLog.action.startsWith('Filtered') ? (
-                      <ShieldAlert className="text-rose-500 drop-shadow-[0_0_8px_rgba(244,63,94,0.5)]" size={16} />
-                    ) : (
-                      <ShieldCheck className="text-emerald-500 drop-shadow-[0_0_8px_rgba(16,185,129,0.5)]" size={16} />
-                    )}
-                    <span className={`text-sm font-bold ${
-                      selectedLog.action === 'blocked' || selectedLog.action.startsWith('Filtered')
-                        ? 'text-rose-500 drop-shadow-[0_0_8px_rgba(244,63,94,0.3)]'
-                        : 'text-emerald-500 drop-shadow-[0_0_8px_rgba(16,185,129,0.3)]'
-                    }`}>
-                      {selectedLog.action === 'blocked' || selectedLog.action.startsWith('Filtered') ? 'Query Blocked' : 'Query Allowed'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between items-center">
-                    <span className="text-xs font-semibold text-muted-foreground">Raw Action</span>
-                    <span className="text-xs text-foreground font-mono bg-[rgba(255,255,255,0.05)] px-2 py-1 rounded-md border border-[rgba(255,255,255,0.05)]">
-                      {selectedLog.action}
-                    </span>
-                  </div>
-                  {selectedLog.ap_label && (
-                    <div className="flex justify-between items-center mt-2 pt-2 border-t border-[rgba(255,255,255,0.05)]">
-                      <span className="text-xs font-semibold text-muted-foreground">Handled By</span>
-                      <span className="text-xs text-foreground">
-                        {selectedLog.ap_label}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
         </div>
-      </div>
+      )}
     </div>
   );
 }

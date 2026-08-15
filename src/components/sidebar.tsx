@@ -12,9 +12,9 @@ import {
   Wifi,
   Menu,
   X,
-  ShieldCheck,
-  ShieldAlert,
   Globe,
+  PanelLeftClose,
+  PanelLeft,
 } from 'lucide-react';
 
 const NAV = [
@@ -29,6 +29,24 @@ const NAV = [
 export function Sidebar() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const saved = localStorage.getItem('netsat_sidebar_collapsed');
+    if (saved !== null) {
+      setCollapsed(saved === 'true');
+    }
+  }, []);
+
+  const toggleCollapsed = () => {
+    setCollapsed(prev => {
+      const next = !prev;
+      localStorage.setItem('netsat_sidebar_collapsed', String(next));
+      return next;
+    });
+  };
 
   // Close mobile drawer on route change
   useEffect(() => {
@@ -48,120 +66,168 @@ export function Sidebar() {
     };
   }, [mobileOpen]);
 
-  const navContent = (
-    <div className="flex flex-col h-full">
-      {/* Brand Header */}
-      <div className="p-6 pb-5 border-b border-[rgba(255,255,255,0.06)] flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-3 no-underline group">
-          <div className="relative">
-            <div className="p-2 rounded-xl bg-[rgba(45,244,255,0.1)] border border-[rgba(45,244,255,0.25)] text-primary shadow-[0_0_15px_rgba(45,244,255,0.3)] transition-transform duration-200 group-hover:scale-105">
-              <Wifi size={20} />
-            </div>
-            <span className="pulse-green absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-[#10b981] block" />
-          </div>
-          <div>
-            <span className="text-xl font-black tracking-tight gradient-text-cyan block">
-              netsat
-            </span>
-            <span className="text-[10.5px] text-muted-foreground font-medium tracking-wider uppercase block">
-              Network Monitor
-            </span>
-          </div>
-        </Link>
-
-        {/* Close Button on Mobile */}
-        <button
-          onClick={() => setMobileOpen(false)}
-          className="md:hidden p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-[rgba(255,255,255,0.05)] transition-colors"
-          aria-label="Close Navigation"
-        >
-          <X size={18} />
-        </button>
-      </div>
-
-      {/* Navigation Links */}
-      <nav className="p-3 flex-1 space-y-1">
-        <p className="text-[10px] font-bold text-[#52525b] uppercase tracking-wider px-3 mb-2">
-          Dashboard
+  const renderNavLinks = (isCollapsed: boolean) => (
+    <nav className={`flex-1 py-3 ${isCollapsed ? 'px-1.5 space-y-1' : 'px-2.5 space-y-0.5'}`}>
+      {!isCollapsed && (
+        <p className="text-[10px] font-semibold text-zinc-500 uppercase tracking-widest px-2.5 mb-1.5">
+          Monitoring
         </p>
-        {NAV.map(({ href, label, icon: Icon }) => {
-          const isActive = pathname === href;
-          return (
-            <Link
-              key={href}
-              href={href}
-              className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all duration-150 no-underline ${
-                isActive
-                  ? 'bg-[rgba(45,244,255,0.12)] text-foreground border border-[rgba(45,244,255,0.25)] shadow-[0_0_15px_rgba(45,244,255,0.1)]'
-                  : 'text-[#82828e] hover:text-[#f4f4f5] hover:bg-[rgba(255,255,255,0.04)] border border-transparent'
-              }`}
-            >
-              <Icon
-                size={17}
-                className={isActive ? 'text-primary' : 'text-muted-foreground'}
-              />
-              <span className="flex-1">{label}</span>
-              {isActive && (
-                <span className="w-1.5 h-1.5 rounded-full bg-[#2df4ff] shadow-[0_0_8px_#2df4ff]" />
-              )}
-            </Link>
-          );
-        })}
-      </nav>
-
-      {/* Footer System Status */}
-      <div className="p-4 mx-3 mb-4 rounded-xl bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
-        <div className="flex items-center gap-2 mb-1">
-          <ShieldCheck size={14} className="text-emerald-500" />
-          <span className="text-xs font-semibold text-foreground">LAN Agent Active</span>
-        </div>
-        <p className="text-[10.5px] text-muted-foreground leading-tight">
-          Polling 4 AP nodes · 30s cycle
-        </p>
-      </div>
-    </div>
+      )}
+      {NAV.map(({ href, label, icon: Icon }) => {
+        const isActive = pathname === href;
+        return (
+          <Link
+            key={href}
+            href={href}
+            title={isCollapsed ? label : undefined}
+            className={`flex items-center gap-2.5 rounded-md text-xs font-medium transition-colors no-underline ${
+              isCollapsed
+                ? 'justify-center p-2.5'
+                : 'px-2.5 py-2'
+            } ${
+              isActive
+                ? 'bg-zinc-800/80 text-white shadow-xs'
+                : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
+            }`}
+          >
+            <Icon
+              size={16}
+              className={`shrink-0 ${isActive ? 'text-white' : 'text-zinc-400'}`}
+            />
+            {!isCollapsed && <span className="truncate">{label}</span>}
+          </Link>
+        );
+      })}
+    </nav>
   );
 
   return (
     <>
       {/* Mobile Top App Bar */}
-      <div className="md:hidden sticky top-0 z-40 flex items-center justify-between px-4 py-3 bg-[#0b0b0e]/90 backdrop-blur-xl border-b border-[rgba(255,255,255,0.06)]">
-        <Link href="/" className="flex items-center gap-2.5 no-underline">
-          <div className="p-1.5 rounded-lg bg-[rgba(45,244,255,0.1)] border border-[rgba(45,244,255,0.2)] text-primary">
-            <Wifi size={18} />
+      <div className="md:hidden sticky top-0 z-40 flex items-center justify-between px-4 py-2.5 bg-[#0c0c0e] border-b border-white/[0.08]">
+        <Link href="/" className="flex items-center gap-2 no-underline">
+          <div className="w-7 h-7 rounded-md bg-zinc-800 border border-white/[0.1] flex items-center justify-center text-white">
+            <Wifi size={14} />
           </div>
-          <span className="text-lg font-black gradient-text-cyan">netsat</span>
+          <span className="text-sm font-semibold tracking-tight text-white">netsat</span>
         </Link>
 
         <button
           onClick={() => setMobileOpen(true)}
-          className="p-2 rounded-xl bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] text-foreground hover:bg-[rgba(255,255,255,0.08)] transition-all"
+          className="p-1.5 rounded-md bg-zinc-900 border border-white/[0.08] text-zinc-300 hover:text-white"
           aria-label="Open Navigation Menu"
         >
-          <Menu size={18} />
+          <Menu size={16} />
         </button>
       </div>
 
       {/* Mobile Drawer Overlay */}
       {mobileOpen && (
         <div
-          className="md:hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm transition-opacity"
+          className="md:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs transition-opacity"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
       {/* Mobile Slide-in Drawer */}
       <div
-        className={`md:hidden fixed top-0 bottom-0 left-0 z-50 w-72 bg-[#0b0b0e] border-r border-[rgba(255,255,255,0.08)] shadow-2xl transition-transform duration-300 ease-out ${
+        className={`md:hidden fixed top-0 bottom-0 left-0 z-50 w-64 bg-[#0c0c0e] border-r border-white/[0.08] shadow-2xl transition-transform duration-200 ease-out flex flex-col ${
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        {navContent}
+        {/* Brand Header */}
+        <div className="p-4 border-b border-white/[0.08] flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-2.5 no-underline">
+            <div className="w-7 h-7 rounded-md bg-zinc-800 border border-white/[0.1] flex items-center justify-center text-white">
+              <Wifi size={14} />
+            </div>
+            <div>
+              <span className="text-sm font-semibold tracking-tight text-white block leading-none">
+                netsat
+              </span>
+              <span className="text-[10px] text-zinc-500 font-medium tracking-wide uppercase mt-0.5 block">
+                Network Telemetry
+              </span>
+            </div>
+          </Link>
+          <button
+            onClick={() => setMobileOpen(false)}
+            className="p-1.5 rounded-md text-zinc-400 hover:text-white hover:bg-zinc-800/50"
+            aria-label="Close Navigation"
+          >
+            <X size={16} />
+          </button>
+        </div>
+
+        {renderNavLinks(false)}
+
+        {/* Footer Agent */}
+        <div className="p-3 m-2.5 rounded-md bg-zinc-900/60 border border-white/[0.06]">
+          <div className="flex items-center gap-2">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span className="text-[11px] font-medium text-zinc-300">LAN Agent Active</span>
+          </div>
+          <p className="text-[10px] text-zinc-500 mt-0.5 font-mono">4 AP nodes · 30s cycle</p>
+        </div>
       </div>
 
-      {/* Desktop Sticky Sidebar */}
-      <aside className="hidden md:flex flex-col w-60 min-w-60 h-full z-30 bg-[#09090c] border border-[rgba(255,255,255,0.06)] rounded-[1.25rem] shrink-0 overflow-hidden shadow-2xl relative">
-        {navContent}
+      {/* Desktop Collapsible Sidebar */}
+      <aside
+        className={`hidden md:flex flex-col h-full bg-[#0c0c0e] border-r border-white/[0.08] shrink-0 z-30 transition-[width] duration-200 ease-in-out ${
+          collapsed ? 'w-14' : 'w-52'
+        }`}
+      >
+        {/* Brand Header */}
+        <div className={`h-12 border-b border-white/[0.08] flex items-center shrink-0 ${
+          collapsed ? 'justify-center px-2' : 'justify-between px-3.5'
+        }`}>
+          <Link href="/" className="flex items-center gap-2.5 no-underline min-w-0">
+            <div className="w-7 h-7 rounded-md bg-zinc-800/90 border border-white/[0.1] flex items-center justify-center text-white shrink-0">
+              <Wifi size={14} />
+            </div>
+            {!collapsed && (
+              <div className="min-w-0">
+                <span className="text-sm font-semibold tracking-tight text-white block leading-none truncate">
+                  netsat
+                </span>
+                <span className="text-[9.5px] text-zinc-500 font-medium tracking-wider uppercase mt-0.5 block truncate">
+                  Telemetry
+                </span>
+              </div>
+            )}
+          </Link>
+        </div>
+
+        {/* Navigation Items */}
+        {renderNavLinks(collapsed)}
+
+        {/* Footer System Status & Collapse Toggle */}
+        <div className="p-2 border-t border-white/[0.08] shrink-0 flex flex-col gap-1.5">
+          {!collapsed ? (
+            <div className="px-2.5 py-2 rounded-md bg-zinc-900/40 border border-white/[0.04] flex items-center justify-between">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                <span className="text-[11px] font-medium text-zinc-300 truncate">LAN Agent</span>
+              </div>
+              <span className="text-[10px] text-zinc-500 font-mono">30s</span>
+            </div>
+          ) : (
+            <div className="flex justify-center py-1" title="LAN Agent Active · 4 Nodes">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            </div>
+          )}
+
+          {/* Toggle Button */}
+          <button
+            onClick={toggleCollapsed}
+            className="flex items-center justify-center gap-2 w-full p-1.5 rounded-md text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/50 transition-colors text-xs cursor-pointer"
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {collapsed ? <PanelLeft size={15} /> : <PanelLeftClose size={15} />}
+            {!collapsed && <span className="text-[11px]">Collapse</span>}
+          </button>
+        </div>
       </aside>
     </>
   );

@@ -6,31 +6,30 @@ export function Skeleton({ className = '', style }: { className?: string; style?
 
 export function StatCardSkeleton() {
   return (
-    <div className="glass-card p-4 sm:p-5 flex items-center justify-between gap-4">
-      <div className="flex items-center gap-3.5 w-full">
-        <Skeleton className="w-11 h-11 rounded-xl shrink-0" />
-        <div className="flex-1">
-          <Skeleton className="w-20 h-3 mb-2" />
-          <Skeleton className="w-28 h-6" />
-        </div>
+    <div className="surface-card p-3.5 sm:p-4 flex flex-col justify-between gap-3">
+      <div className="flex items-center justify-between">
+        <Skeleton className="w-20 h-3" />
+        <Skeleton className="w-6 h-6 rounded-md" />
       </div>
+      <Skeleton className="w-28 h-6" />
+      <Skeleton className="w-36 h-3" />
     </div>
   );
 }
 
-export function TableSkeleton({ rows = 5, cols = 5 }: { rows?: number; cols?: number }) {
+export function TableSkeleton({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
   return (
-    <div className="glass-card overflow-hidden">
-      <div className="p-4 border-b border-[rgba(255,255,255,0.06)] flex gap-4">
+    <div className="surface-card overflow-hidden">
+      <div className="p-3 border-b border-white/[0.08] flex gap-4 bg-zinc-900/30">
         {Array.from({ length: cols }).map((_, i) => (
-          <Skeleton key={i} className="h-4 flex-1" />
+          <Skeleton key={i} className="h-3.5 flex-1" />
         ))}
       </div>
-      <div className="p-4 space-y-3">
+      <div className="p-3 space-y-2.5">
         {Array.from({ length: rows }).map((_, i) => (
           <div key={i} className="flex gap-4 items-center">
             {Array.from({ length: cols }).map((_, j) => (
-              <Skeleton key={j} className="h-4 flex-1" />
+              <Skeleton key={j} className="h-3.5 flex-1" />
             ))}
           </div>
         ))}
@@ -41,15 +40,15 @@ export function TableSkeleton({ rows = 5, cols = 5 }: { rows?: number; cols?: nu
 
 export function ChartSkeleton() {
   return (
-    <div className="glass-card p-6 space-y-4">
+    <div className="surface-card p-4 space-y-3">
       <div className="flex justify-between items-center">
         <div>
-          <Skeleton className="w-32 h-4 mb-2" />
-          <Skeleton className="w-48 h-3" />
+          <Skeleton className="w-28 h-4 mb-1" />
+          <Skeleton className="w-40 h-3" />
         </div>
-        <Skeleton className="w-28 h-7 rounded-lg" />
+        <Skeleton className="w-24 h-6 rounded-md" />
       </div>
-      <Skeleton className="w-full h-64 rounded-xl" />
+      <Skeleton className="w-full h-56 rounded-md" />
     </div>
   );
 }
