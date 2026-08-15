@@ -102,7 +102,6 @@ export function TopologyGraph({
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
 
   const mainRouter = useMemo(() => routers.find(r => r.ip === '192.168.0.1') ?? routers[0], [routers]);
-  const apRouters = useMemo(() => routers.filter(r => r.id !== mainRouter?.id), [routers, mainRouter]);
 
   const filteredDevices = useMemo(() => {
     const q = filterQuery.toLowerCase().trim();
@@ -165,119 +164,17 @@ export function TopologyGraph({
       });
     }
 
-    // 3. Slave AP Routers
-    const apNodes: TopologyNode[] = [];
-    if (layoutMode === 'tree') {
-      const apCount = apRouters.length;
-      const totalWidth = 800;
-      const step = apCount > 1 ? totalWidth / (apCount - 1) : 0;
-      const startX = centerX - totalWidth / 2;
-
-      apRouters.forEach((ap, idx) => {
-        const apX = apCount === 1 ? centerX : startX + idx * step;
-        const apY = 360;
-        const node: TopologyNode = {
-          id: ap.id,
-          type: 'ap',
-          label: ap.label,
-          ip: ap.ip,
-          isOnline: ap.is_online === 1,
-          latencyMs: ap.latency_ms,
-          uptime24h: ap.uptime_24h,
-          lastSeen: ap.last_seen,
-          parentId: mainRouter?.id,
-          x: apX,
-          y: apY,
-        };
-        apNodes.push(node);
-        nodeList.push(node);
-
-        if (mainRouter) {
-          linkList.push({
-            sourceId: mainRouter.id,
-            targetId: node.id,
-            x1: centerX,
-            y1: 210,
-            x2: apX,
-            y2: apY,
-            active: node.isOnline,
-          });
-        }
-      });
-    } else {
-      const apCount = apRouters.length;
-      const radius = 170;
-      const angleStep = (Math.PI * 2) / (apCount || 1);
-      const angleOffset = Math.PI / 2;
-
-      apRouters.forEach((ap, idx) => {
-        const angle = angleOffset + idx * angleStep;
-        const apX = centerX + Math.cos(angle) * radius;
-        const apY = 380 + Math.sin(angle) * radius;
-
-        const node: TopologyNode = {
-          id: ap.id,
-          type: 'ap',
-          label: ap.label,
-          ip: ap.ip,
-          isOnline: ap.is_online === 1,
-          latencyMs: ap.latency_ms,
-          uptime24h: ap.uptime_24h,
-          lastSeen: ap.last_seen,
-          parentId: mainRouter?.id,
-          x: apX,
-          y: apY,
-        };
-        apNodes.push(node);
-        nodeList.push(node);
-
-        if (mainRouter) {
-          linkList.push({
-            sourceId: mainRouter.id,
-            targetId: node.id,
-            x1: centerX,
-            y1: 380,
-            x2: apX,
-            y2: apY,
-            active: node.isOnline,
-          });
-        }
-      });
-    }
-
-    // 4. Device Nodes
-    const allApNodes = mainRouter ? [nodeList.find(n => n.id === mainRouter.id)!, ...apNodes] : apNodes;
-    const deviceMap = new Map<string, DeviceData[]>();
-    allApNodes.forEach(ap => deviceMap.set(ap.id, []));
-
-    filteredDevices.forEach(d => {
-      let matchedAp = allApNodes.find(
-        ap => d.label && (ap.label.toLowerCase() === d.label.toLowerCase() || ap.ip === d.label)
-      );
-      if (!matchedAp && mainRouter) {
-        matchedAp = allApNodes.find(ap => ap.id === mainRouter.id);
-      }
-      if (!matchedAp && allApNodes.length > 0) {
-        matchedAp = allApNodes[0];
-      }
-      if (matchedAp) {
-        deviceMap.get(matchedAp.id)?.push(d);
-      }
-    });
-
-    allApNodes.forEach(parent => {
-      const devList = deviceMap.get(parent.id) || [];
-      const count = devList.length;
-      if (count === 0) return;
-
+    // 3. Device Nodes
+    const count = filteredDevices.length;
+    if (count > 0 && mainRouter) {
       if (layoutMode === 'tree') {
-        const fanSpan = Math.min(220, Math.max(70, count * 36));
+        const fanSpan = Math.min(1000, Math.max(100, count * 36));
         const step = count > 1 ? fanSpan / (count - 1) : 0;
-        const startX = parent.x - fanSpan / 2;
+        const startX = centerX - fanSpan / 2;
 
-        devList.forEach((dev, idx) => {
-          const devX = count === 1 ? parent.x : startX + idx * step;
-          const devY = parent.y + 130 + (idx % 2 === 1 ? 24 : 0);
+        filteredDevices.forEach((dev, idx) => {
+          const devX = count === 1 ? centerX : startX + idx * step;
+          const devY = 380 + (idx % 2 === 1 ? 24 : 0);
           const active = isRecentlyActive(dev.last_seen);
 
           const devNode: TopologyNode = {
@@ -290,33 +187,32 @@ export function TopologyGraph({
             hostname: dev.hostname,
             isOnline: active,
             lastSeen: dev.last_seen,
-            parentId: parent.id,
-            parentIp: parent.ip,
-            parentLabel: parent.label,
+            parentId: mainRouter.id,
+            parentIp: mainRouter.ip,
+            parentLabel: mainRouter.label,
             x: devX,
             y: devY,
           };
           nodeList.push(devNode);
           linkList.push({
-            sourceId: parent.id,
+            sourceId: mainRouter.id,
             targetId: devNode.id,
-            x1: parent.x,
-            y1: parent.y,
+            x1: centerX,
+            y1: 210,
             x2: devX,
             y2: devY,
             active,
           });
         });
       } else {
-        const devRadius = 110;
-        const devAngleStart = Math.atan2(parent.y - 380, parent.x - centerX) - 0.7;
-        const devAngleSpan = 1.4;
-        const devAngleStep = count > 1 ? devAngleSpan / (count - 1) : 0;
+        const radius = 250;
+        const angleStep = (Math.PI * 2) / (count || 1);
+        const angleOffset = Math.PI / 2;
 
-        devList.forEach((dev, idx) => {
-          const angle = count === 1 ? devAngleStart + devAngleSpan / 2 : devAngleStart + idx * devAngleStep;
-          const devX = parent.x + Math.cos(angle) * devRadius;
-          const devY = parent.y + Math.sin(angle) * devRadius;
+        filteredDevices.forEach((dev, idx) => {
+          const angle = angleOffset + idx * angleStep;
+          const devX = centerX + Math.cos(angle) * radius;
+          const devY = 380 + Math.sin(angle) * radius;
           const active = isRecentlyActive(dev.last_seen);
 
           const devNode: TopologyNode = {
@@ -329,28 +225,28 @@ export function TopologyGraph({
             hostname: dev.hostname,
             isOnline: active,
             lastSeen: dev.last_seen,
-            parentId: parent.id,
-            parentIp: parent.ip,
-            parentLabel: parent.label,
+            parentId: mainRouter.id,
+            parentIp: mainRouter.ip,
+            parentLabel: mainRouter.label,
             x: devX,
             y: devY,
           };
           nodeList.push(devNode);
           linkList.push({
-            sourceId: parent.id,
+            sourceId: mainRouter.id,
             targetId: devNode.id,
-            x1: parent.x,
-            y1: parent.y,
+            x1: centerX,
+            y1: 380,
             x2: devX,
             y2: devY,
             active,
           });
         });
       }
-    });
+    }
 
     return { nodes: nodeList, links: linkList };
-  }, [mainRouter, apRouters, filteredDevices, layoutMode]);
+  }, [mainRouter, filteredDevices, layoutMode]);
 
   const handleMouseDown = (e: React.MouseEvent) => {
     if ((e.target as HTMLElement).tagName === 'svg' || (e.target as HTMLElement).classList.contains('canvas-bg')) {

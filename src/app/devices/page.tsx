@@ -194,7 +194,7 @@ export default function DevicesPage() {
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {loading ? (
           <div className="flex-1 min-h-0">
-            <TableSkeleton rows={12} cols={9} />
+            <TableSkeleton rows={12} cols={8} />
           </div>
         ) : (
           <div className="surface-card flex-1 min-h-0 flex flex-col overflow-hidden animate-fade-in">
@@ -276,7 +276,7 @@ export default function DevicesPage() {
                 <table className="w-full text-left border-collapse min-w-[700px]">
                   <thead className="sticky top-0 bg-zinc-900/90 backdrop-blur-md z-10 border-b border-white/[0.08]">
                     <tr>
-                      {['Status', 'IP Address', 'MAC Address', 'Device / Vendor', 'Connected AP', 'Data Usage', 'Type', 'Last Seen', 'Actions'].map(h => (
+                      {['Status', 'IP Address', 'MAC Address', 'Device / Vendor', 'Data Usage', 'Type', 'Last Seen', 'Actions'].map(h => (
                         <th
                           key={h}
                           className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono"
@@ -289,7 +289,7 @@ export default function DevicesPage() {
                   <tbody className="divide-y divide-white/[0.04]">
                     {displayedDevices.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="text-center py-16 px-4">
+                        <td colSpan={8} className="text-center py-16 px-4">
                           <Cpu size={24} className="text-zinc-600 mx-auto mb-2" />
                           <p className="text-xs text-zinc-500 font-mono">
                             {searchQuery ? `No devices match "${searchQuery}"` : 'No devices recorded in this view'}
@@ -366,37 +366,6 @@ export default function DevicesPage() {
                                   </span>
                                 )}
                               </div>
-                            </td>
-                            <td className="px-3 py-1.5 whitespace-nowrap">
-                              <select
-                                value={device.label || ''}
-                                onChange={async e => {
-                                  const newLabel = e.target.value;
-                                  try {
-                                    await fetch('/api/devices/assign', {
-                                      method: 'POST',
-                                      headers: { 'Content-Type': 'application/json' },
-                                      body: JSON.stringify({ mac: device.mac, label: newLabel }),
-                                    });
-                                    setDevices(prev =>
-                                      prev.map(d => (d.mac === device.mac ? { ...d, label: newLabel } : d))
-                                    );
-                                    toast('AP association updated', 'success');
-                                  } catch {
-                                    toast('Failed to assign AP', 'error');
-                                  }
-                                }}
-                                className="px-1.5 py-0.5 rounded bg-zinc-900 border border-white/[0.08] hover:border-white/[0.18] text-xs text-zinc-300 font-mono outline-none cursor-pointer"
-                              >
-                                <option value="" className="bg-[#111114] text-zinc-500">
-                                  Auto (Unassigned)
-                                </option>
-                                {routers.map(r => (
-                                  <option key={r.id} value={r.label} className="bg-[#111114] text-zinc-200">
-                                    {r.label} ({r.ip})
-                                  </option>
-                                ))}
-                              </select>
                             </td>
                             <td className="px-3 py-1.5 whitespace-nowrap">
                               <div className="flex flex-col">

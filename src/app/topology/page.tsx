@@ -140,10 +140,10 @@ export default function TopologyPage() {
         <MetricRibbon
           metrics={[
             {
-              label: 'Access Points',
-              value: `${onlineRouters}/${routers.length} Online`,
+              label: 'Main Router',
+              value: onlineRouters > 0 ? 'Online' : 'Offline',
               icon: Server,
-              dotColor: onlineRouters === routers.length ? '#10b981' : '#ef4444',
+              dotColor: onlineRouters > 0 ? '#10b981' : '#ef4444',
             },
             {
               label: 'Total Hosts',
@@ -156,7 +156,7 @@ export default function TopologyPage() {
               icon: Activity,
             },
             {
-              label: 'Avg Mesh Ping',
+              label: 'Router Ping',
               value: avgLatency > 0 ? `${avgLatency.toFixed(1)} ms` : '—',
               icon: Clock,
             },
