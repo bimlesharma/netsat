@@ -15,6 +15,7 @@ export async function GET() {
             r.label,
             r.admin_user,
             r.admin_pass,
+            r.ping_interval_sec,
             latest.success     AS is_online,
             latest.latency_ms  AS latency_ms,
             latest.last_ping   AS last_seen,
@@ -50,7 +51,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const { ip, label, admin_user = '', admin_pass = '' } = await req.json();
+    const { ip, label, admin_user = '', admin_pass = '', ping_interval_sec = 30 } = await req.json();
     if (!ip || !label) {
       return NextResponse.json({ error: 'IP and label are required' }, { status: 400 });
     }
@@ -62,11 +63,35 @@ export async function POST(req: Request) {
     const safeAdminPass = admin_pass.replace(/'/g, "''");
     
     await clickhouse.command({
-      query: `INSERT INTO routers (id, ip, label, admin_user, admin_pass) VALUES (generateUUIDv4(), '${safeIp}', '${safeLabel}', '${safeAdminUser}', '${safeAdminPass}')`
+      query: `INSERT INTO routers (id, ip, label, admin_user, admin_pass, ping_interval_sec) VALUES (generateUUIDv4(), '${safeIp}', '${safeLabel}', '${safeAdminUser}', '${safeAdminPass}', ${Number(ping_interval_sec) || 30})`
     });
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error adding router:', error);
     return NextResponse.json({ error: 'Failed to add router' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const ip = searchParams.get('ip');
+    
+    if (!ip || ip === '192.168.0.1') {
+      return NextResponse.json({ error: 'Invalid or protected IP' }, { status: 400 });
+    }
+    
+    await ensureDbInit();
+    const safeIp = ip.replace(/'/g, "''");
+    
+    // Note: Mutating MergeTree using ALTER TABLE DELETE
+    await clickhouse.command({
+      query: `ALTER TABLE routers DELETE WHERE ip = '${safeIp}'`
+    });
+    
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error('Error removing router:', error);
+    return NextResponse.json({ error: 'Failed to remove router' }, { status: 500 });
   }
 }

@@ -10,6 +10,7 @@ const SHORTCUT_ROUTES: Record<string, string> = {
   '4': '/devices',
   '5': '/speed',
   '6': '/logs',
+  '7': '/settings',
 };
 
 export function useGlobalShortcuts(onToggleSidebar?: () => void) {

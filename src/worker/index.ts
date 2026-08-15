@@ -23,7 +23,7 @@ type RouterState = {
   outageId: string | null;
 };
 
-type RouterRecord = { id: string; ip: string; label: string; admin_user?: string; admin_pass?: string };
+type RouterRecord = { id: string; ip: string; label: string; admin_user?: string; admin_pass?: string; ping_interval_sec: number };
 
 // ─── Router cache (refreshed every 5 min to pick up label changes) ────────────
 
@@ -34,10 +34,11 @@ const ROUTER_CACHE_TTL_MS = 5 * 60 * 1000;
 async function getRouters(): Promise<RouterRecord[]> {
   if (cachedRouters && Date.now() - cachedRoutersAt < ROUTER_CACHE_TTL_MS) return cachedRouters;
   const res = await clickhouse.query({
-    query: 'SELECT id, ip, label, admin_user, admin_pass FROM routers',
+    query: 'SELECT id, ip, label, admin_user, admin_pass, ping_interval_sec FROM routers',
     format: 'JSONEachRow',
   });
-  cachedRouters = await res.json<RouterRecord>();
+  const rows = await res.json<any>();
+  cachedRouters = rows.map((r: any) => ({ ...r, ping_interval_sec: r.ping_interval_sec || 30 }));
   cachedRoutersAt = Date.now();
   console.log(`[cache] Loaded ${cachedRouters.length} routers.`);
   return cachedRouters;
@@ -69,17 +70,24 @@ async function sendAlert(message: string) {
 // ─── Ping / Uptime Check ─────────────────────────────────────────────────────
 
 const routerStates = new Map<string, RouterState>();
+const lastPingTime = new Map<string, number>();
 
 async function runPingChecks() {
-  console.log('[ping] Running ping checks...');
   const routers = await getRouters();
 
   if (routers.length === 0) {
-    console.log('[ping] No routers found in DB. Skipping.');
     return;
   }
 
+  const now = Date.now();
   for (const router of routers) {
+    const intervalMs = (router.ping_interval_sec || 30) * 1000;
+    const lastPing = lastPingTime.get(router.id) || 0;
+    if (now - lastPing < intervalMs - 500) { // 500ms leeway
+      continue;
+    }
+    lastPingTime.set(router.id, now);
+
     try {
       const res = await ping.promise.probe(router.ip, { timeout: 2 });
       const latency =
@@ -245,15 +253,16 @@ async function upsertDevice(
   const [vendorRes, existingRes, resolvedHostname] = await Promise.all([
     isHost ? 'Native Host (Current Device)' : lookupVendor(mac),
     clickhouse.query({
-      query: `SELECT ip, label FROM devices FINAL WHERE mac = '${esc(mac)}' LIMIT 1`,
+      query: `SELECT ip, label, hostname FROM devices FINAL WHERE mac = '${esc(mac)}' LIMIT 1`,
       format: 'JSONEachRow',
-    }).then(r => r.json<{ ip: string; label: string }>()),
+    }).then(r => r.json<{ ip: string; label: string; hostname: string }>()),
     providedHostname ? providedHostname : isHost ? (os.hostname() || 'Native Device') : resolveHostname(ip)
   ]);
 
   const existing = existingRes.length > 0 ? existingRes[0] : null;
   const existingIp = existing?.ip || '';
   const existingLabel = existing?.label || '';
+  const existingHostname = existing?.hostname || '';
   const vendor = isHost ? vendorRes : existing ? vendorRes || '' : vendorRes;
 
   if (existingIp && existingIp !== ip) {
@@ -268,7 +277,7 @@ async function upsertDevice(
     }).catch(() => {});
   }
 
-  const finalHostname = resolvedHostname || (isHost ? (os.hostname() || 'Native Workstation') : '');
+  const finalHostname = resolvedHostname || existingHostname || (isHost ? (os.hostname() || 'Native Workstation') : '');
 
   await clickhouse.command({
     query: `INSERT INTO devices (mac, ip, hostname, vendor, label, download_speed, upload_speed, download_limit, upload_limit, conn_type, first_seen, last_seen)
@@ -661,8 +670,8 @@ async function startWorker() {
   await runPingChecks();
   await runArpScan();
 
-  // Ping every 30 seconds
-  cron.schedule('*/30 * * * * *', () => { runPingChecks(); });
+  // Ping dispatcher runs every 2 seconds to check intervals
+  cron.schedule('*/2 * * * * *', () => { runPingChecks(); });
 
   // ARP scan every 5 minutes
   cron.schedule('*/5 * * * *', () => { runArpScan(); });

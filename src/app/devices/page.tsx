@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { Cpu, Copy, Edit3, X, RefreshCw } from 'lucide-react';
+import { Cpu, Copy, Edit3, X, RefreshCw, Activity } from 'lucide-react';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { formatDistanceIST, isRecentlyActive, parseUtcDate, formatIST } from '@/lib/time';
 import { useCurrentDevice } from '@/lib/current-device';
@@ -134,9 +134,56 @@ export default function DevicesPage() {
     }
   };
 
+  const mergedDevices = useMemo(() => {
+    const map = new Map<string, Device>();
+    
+    // Filter out the main gateway from the client device list
+    devices.forEach(d => {
+      if (d.ip !== '192.168.0.1') {
+        map.set(d.mac, { ...d });
+      }
+    });
+
+    // Inject live QoS data directly into the device records
+    for (const [mac, live] of Object.entries(liveQos)) {
+      const existing = map.get(mac);
+      const liveIp = live.qosListIP || live.ip || '';
+      
+      if (liveIp === '192.168.0.1') continue;
+
+      const liveHostname = live.qosListRemark || live.qosListHostname || live.hostname || live.hostName || live.devName || '';
+      const liveType = live.qosListConnectType || live.connType || '';
+      
+      if (existing) {
+        if (liveIp) existing.ip = liveIp;
+        if (liveHostname && !existing.hostname) existing.hostname = liveHostname;
+        if (liveType) existing.conn_type = liveType;
+        // Force the device to appear active right now
+        existing.last_seen = new Date().toISOString();
+      } else if (liveIp) {
+        // Ghost device from live QoS that isn't in DB yet
+        map.set(mac, {
+          mac,
+          ip: liveIp,
+          hostname: liveHostname,
+          vendor: '',
+          label: '',
+          download_speed: live.qosListDownSpeed || '0',
+          upload_speed: live.qosListUpSpeed || '0',
+          download_limit: live.qosListDownLimit || '',
+          upload_limit: live.qosListUpLimit || '',
+          conn_type: liveType,
+          first_seen: new Date().toISOString(),
+          last_seen: new Date().toISOString()
+        });
+      }
+    }
+    return Array.from(map.values());
+  }, [devices, liveQos]);
+
   const filtered = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
-    return devices
+    return mergedDevices
       .filter(
         d =>
           !q ||
@@ -156,7 +203,7 @@ export default function DevicesPage() {
         }
         return a.mac.localeCompare(b.mac);
       });
-  }, [devices, searchQuery, sortBy]);
+  }, [mergedDevices, searchQuery, sortBy]);
 
   const activeFiltered = useMemo(() => filtered.filter(d => isRecentlyActive(d.last_seen)), [filtered]);
   const idleFiltered = useMemo(() => filtered.filter(d => !isRecentlyActive(d.last_seen)), [filtered]);
@@ -358,7 +405,7 @@ export default function DevicesPage() {
                             <td className="px-3 py-1.5 max-w-[220px]">
                               <div className="flex flex-col">
                                 <span className="text-xs font-medium text-zinc-200 truncate">
-                                  {device.hostname || device.label || 'Unknown Host'}
+                                  {device.hostname || 'Unknown Host'}
                                 </span>
                                 {device.vendor && (
                                   <span className="text-[9.5px] text-zinc-500 truncate font-mono">

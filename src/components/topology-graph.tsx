@@ -106,7 +106,7 @@ export function TopologyGraph({
   const filteredDevices = useMemo(() => {
     const q = filterQuery.toLowerCase().trim();
     return devices.filter(d => {
-      if (routers.some(r => r.ip === d.ip)) return false;
+      if (d.ip === '192.168.0.1') return false;
       if (activeOnly && !isRecentlyActive(d.last_seen)) return false;
       if (!q) return true;
       return (
