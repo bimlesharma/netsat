@@ -286,22 +286,21 @@ async function upsertDevice(
 
   const finalHostname = resolvedHostname || existingHostname || (isHost ? (os.hostname() || 'Native Workstation') : '');
 
-  await clickhouse.command({
-    query: `INSERT INTO devices (mac, ip, hostname, vendor, label, download_speed, upload_speed, download_limit, upload_limit, conn_type, first_seen, last_seen)
-            VALUES (
-              '${esc(mac)}',
-              '${esc(ip)}',
-              '${esc(finalHostname)}',
-              '${esc(vendor)}',
-              '${esc(existingLabel)}',
-              '${esc(extra?.downSpeed || '')}',
-              '${esc(extra?.upSpeed || '')}',
-              '${esc(extra?.downLimit || '')}',
-              '${esc(extra?.upLimit || '')}',
-              '${esc(extra?.connType || '')}',
-              now(),
-              now()
-            )`,
+  await clickhouse.insert({
+    table: 'devices',
+    values: [{
+      mac,
+      ip,
+      hostname: finalHostname,
+      vendor,
+      label: existingLabel,
+      download_speed: extra?.downSpeed || '',
+      upload_speed: extra?.upSpeed || '',
+      download_limit: extra?.downLimit || '',
+      upload_limit: extra?.upLimit || '',
+      conn_type: extra?.connType || ''
+    }],
+    format: 'JSONEachRow'
   });
 
   deviceIpToMac.set(ip, mac);

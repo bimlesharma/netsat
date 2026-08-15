@@ -3,6 +3,19 @@ import { clickhouse } from './client';
 export async function initDb() {
   console.log('Initializing database schema...');
 
+  let retries = 5;
+  while (retries > 0) {
+    try {
+      await clickhouse.command({ query: 'SELECT 1' });
+      break;
+    } catch (err) {
+      retries--;
+      if (retries === 0) throw new Error(`Failed to connect to ClickHouse after multiple attempts: ${err}`);
+      console.log(`Waiting for ClickHouse... (${retries} attempts left)`);
+      await new Promise(r => setTimeout(r, 2000));
+    }
+  }
+
   await clickhouse.command({
     query: `
       CREATE TABLE IF NOT EXISTS routers (

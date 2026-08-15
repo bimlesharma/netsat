@@ -61,15 +61,16 @@ export async function POST(req: Request) {
 
     await updateSettings(settingsToSave);
 
-    // Insert routers
-    const values = routers.map((r) => {
-      const safeIp = r.ip.replace(/'/g, "''");
-      const safeLabel = r.label.replace(/'/g, "''");
-      return `(generateUUIDv4(), '${safeIp}', '${safeLabel}', '', '', 30)`;
-    });
-
-    await clickhouse.command({
-      query: `INSERT INTO routers (id, ip, label, admin_user, admin_pass, ping_interval_sec) VALUES ${values.join(', ')}`,
+    await clickhouse.insert({
+      table: 'routers',
+      values: routers.map((r) => ({
+        ip: r.ip,
+        label: r.label,
+        admin_user: '',
+        admin_pass: '',
+        ping_interval_sec: 30
+      })),
+      format: 'JSONEachRow',
     });
 
     return NextResponse.json({ success: true });

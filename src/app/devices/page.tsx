@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
+import useSWR from 'swr';
 import { Cpu, Copy, Edit3, X, RefreshCw, Activity } from 'lucide-react';
 import { TableSkeleton } from '@/components/ui/skeleton';
 import { formatDistanceIST, isRecentlyActive, parseUtcDate, formatIST } from '@/lib/time';
@@ -41,53 +42,41 @@ type DeviceHistory = {
 };
 
 export default function DevicesPage() {
-  const [devices, setDevices] = useState<Device[]>([]);
-  const [history, setHistory] = useState<DeviceHistory[]>([]);
-  const [routers, setRouters] = useState<Array<{ id: string; label: string; ip: string }>>([]);
-  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'active' | 'all' | 'idle' | 'history'>('active');
   const [sortBy, setSortBy] = useState<'last_seen' | 'ip' | 'mac'>('last_seen');
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [editingDevice, setEditingDevice] = useState<Device | null>(null);
   const [editNickname, setEditNickname] = useState('');
   const [liveQos, setLiveQos] = useState<Record<string, any>>({});
 
   const { searchQuery } = useTopBar();
-  const { currentIp, isCurrentDevice } = useCurrentDevice(devices);
   const { toast } = useToast();
+  const { data, isLoading, mutate, isValidating } = useSWR<{ devices: Device[], routers: any[], history: DeviceHistory[] }>('/api/devices/all', async () => {
+    const [devRes, routRes, histRes] = await Promise.all([
+      fetch('/api/devices'),
+      fetch('/api/routers'),
+      fetch('/api/devices/history'),
+    ]);
+    return {
+      devices: (await devRes.json()) || [],
+      routers: (await routRes.json()) || [],
+      history: (await histRes.json()) || [],
+    };
+  }, { refreshInterval: 30000 });
+
+  const devices = data?.devices || [];
+  const { currentIp, isCurrentDevice } = useCurrentDevice(devices);
+  const routers = data?.routers || [];
+  const history = data?.history || [];
+  const loading = isLoading;
+  const isRefreshing = isValidating && data !== undefined;
 
   const fetchDevices = async (forceScan = false) => {
-    setIsRefreshing(true);
-    try {
-      if (forceScan) {
-        await fetch('/api/devices/scan', { method: 'POST' });
-        await new Promise(r => setTimeout(r, 1200));
-      }
-      const [devRes, routRes, histRes] = await Promise.all([
-        fetch('/api/devices'),
-        fetch('/api/routers'),
-        fetch('/api/devices/history'),
-      ]);
-      const data = await devRes.json();
-      const routData = await routRes.json();
-      const histData = await histRes.json();
-      setDevices(Array.isArray(data) ? data : []);
-      setRouters(Array.isArray(routData) ? routData : []);
-      setHistory(Array.isArray(histData) ? histData : []);
-    } catch (e) {
-      console.error('Failed to fetch devices:', e);
-    } finally {
-      setLoading(false);
-      setIsRefreshing(false);
+    if (forceScan) {
+      await fetch('/api/devices/scan', { method: 'POST' });
+      await new Promise(r => setTimeout(r, 1200));
+      await mutate();
     }
   };
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchDevices();
-    const iv = setInterval(fetchDevices, 30_000);
-    return () => clearInterval(iv);
-  }, []);
 
   useEffect(() => {
     const fetchQos = async () => {
@@ -124,9 +113,10 @@ export default function DevicesPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ mac: editingDevice.mac, label: editNickname }),
       });
-      setDevices(prev =>
-        prev.map(d => (d.mac === editingDevice.mac ? { ...d, label: editNickname } : d))
-      );
+      mutate(data => data ? {
+        ...data,
+        devices: data.devices.map(d => (d.mac === editingDevice.mac ? { ...d, label: editNickname } : d))
+      } : undefined, { revalidate: false });
       toast(`Updated label for ${editingDevice.ip}`, 'success');
       setEditingDevice(null);
     } catch {

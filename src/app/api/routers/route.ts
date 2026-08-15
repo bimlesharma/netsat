@@ -57,13 +57,16 @@ export async function POST(req: Request) {
     }
     await ensureDbInit();
     // basic escape
-    const safeIp = ip.replace(/'/g, "''");
-    const safeLabel = label.replace(/'/g, "''");
-    const safeAdminUser = admin_user.replace(/'/g, "''");
-    const safeAdminPass = admin_pass.replace(/'/g, "''");
-    
-    await clickhouse.command({
-      query: `INSERT INTO routers (id, ip, label, admin_user, admin_pass, ping_interval_sec) VALUES (generateUUIDv4(), '${safeIp}', '${safeLabel}', '${safeAdminUser}', '${safeAdminPass}', ${Number(ping_interval_sec) || 30})`
+    await clickhouse.insert({
+      table: 'routers',
+      values: [{
+        ip,
+        label,
+        admin_user,
+        admin_pass,
+        ping_interval_sec: Number(ping_interval_sec) || 30
+      }],
+      format: 'JSONEachRow'
     });
     return NextResponse.json({ success: true });
   } catch (error) {

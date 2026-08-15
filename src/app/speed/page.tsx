@@ -82,7 +82,7 @@ function CustomTooltip({
   );
 }
 
-export default function SpeedPage() {
+function SpeedPageContent() {
   const searchParams = useSearchParams();
   const autorunFired = useRef(false);
 
@@ -522,5 +522,13 @@ export default function SpeedPage() {
         </div>
       </div>
     </>
+  );
+}
+
+export default function SpeedPage() {
+  return (
+    <React.Suspense fallback={<div className="p-8 text-zinc-500 font-mono text-sm animate-pulse">Loading dashboard...</div>}>
+      <SpeedPageContent />
+    </React.Suspense>
   );
 }

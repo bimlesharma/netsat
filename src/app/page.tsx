@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
+import useSWR from 'swr';
 import { useRouter } from 'next/navigation';
 import {
   AreaChart,
@@ -159,82 +160,73 @@ function CustomTooltip({
 // ─── Main Overview Page ────────────────────────────────────────────────────
 
 export default function OverviewPage() {
-  const [routers, setRouters] = useState<Router[]>([]);
-  const [chartData, setChartData] = useState<ChartPoint[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [timeRange, setTimeRange] = useState<TimeRange>('6h');
-  const { toast } = useToast();
   const router = useRouter();
+  const { toast } = useToast();
+  
+  const [timeRange, setTimeRange] = useState<TimeRange>('6h');
 
-  const fetchAll = useCallback(async () => {
-    setIsRefreshing(true);
-    try {
-      const [routersRes, historyRes] = await Promise.all([
-        fetch('/api/routers'),
-        fetch('/api/ping_history'),
-      ]);
-      const routersData: Router[] = await routersRes.json();
-      const history: (PingLog & { router_id: string })[] = await historyRes.json();
+  const { data, error, isLoading, mutate, isValidating } = useSWR('/api/overview', async () => {
+    const [routersRes, historyRes] = await Promise.all([
+      fetch('/api/routers'),
+      fetch('/api/ping_history'),
+    ]);
+    const routersData: Router[] = await routersRes.json();
+    const history: (PingLog & { router_id: string })[] = await historyRes.json();
+    return { activeRouters: Array.isArray(routersData) ? routersData : [], history };
+  }, { refreshInterval: 30000 });
 
-      const activeRouters = Array.isArray(routersData) ? routersData : [];
-      if (activeRouters.length === 0) {
-        router.push('/setup');
-        return;
-      }
-      setRouters(activeRouters);
-
-      const now = Date.now();
-      const rangeMs = timeRange === '1h' ? 3600_000 : timeRange === '6h' ? 21600_000 : 86400_000;
-      const cutoff = now - rangeMs;
-      const bucketMs = rangeMs <= 3600_000 ? 60_000 : rangeMs <= 21600_000 ? 5 * 60_000 : 30 * 60_000;
-
-      const routerIds = activeRouters.map(r => r.id);
-      const buckets = new Map<number, Record<string, number[]>>();
-
-      for (const log of history) {
-        const t = parseUtcDate(log.timestamp).getTime();
-        if (t < cutoff) continue;
-        const bucket = Math.floor(t / bucketMs) * bucketMs;
-        if (!buckets.has(bucket)) {
-          buckets.set(bucket, Object.fromEntries(routerIds.map(id => [id, []])));
-        }
-        const b = buckets.get(bucket)!;
-        const rid = log.router_id;
-        if (rid && !b[rid]) {
-          b[rid] = [];
-        }
-        if (log.success === 1 && rid) {
-          b[rid].push(log.latency_ms);
-        }
-      }
-
-      const points: ChartPoint[] = Array.from(buckets.entries())
-        .sort(([a], [b]) => a - b)
-        .map(([ts, data]) => {
-          const point: ChartPoint = { time: formatIST(ts, 'HH:mm') };
-          for (const id of routerIds) {
-            const vals = data[id] ?? [];
-            point[id] = vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
-          }
-          return point;
-        });
-
-      setChartData(points);
-    } catch (err) {
-      console.error('Failed to fetch overview data', err);
-    } finally {
-      setLoading(false);
-      setIsRefreshing(false);
-    }
-  }, [timeRange]);
+  const routers = data?.activeRouters || [];
+  const loading = isLoading;
+  const isRefreshing = isValidating && data !== undefined;
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchAll();
-    const iv = setInterval(fetchAll, 30_000);
-    return () => clearInterval(iv);
-  }, [fetchAll]);
+    if (data?.activeRouters.length === 0 && !isLoading) {
+      router.push('/setup');
+    }
+  }, [data?.activeRouters.length, isLoading, router]);
+
+  const chartData = useMemo(() => {
+    if (!data?.history || !data?.activeRouters) return [];
+    
+    const { history, activeRouters } = data;
+    const now = Date.now();
+    const rangeMs = timeRange === '1h' ? 3600_000 : timeRange === '6h' ? 21600_000 : 86400_000;
+    const cutoff = now - rangeMs;
+    const bucketMs = rangeMs <= 3600_000 ? 60_000 : rangeMs <= 21600_000 ? 5 * 60_000 : 30 * 60_000;
+
+    const routerIds = activeRouters.map(r => r.id);
+    const buckets = new Map<number, Record<string, number[]>>();
+
+    for (const log of history) {
+      const t = parseUtcDate(log.timestamp).getTime();
+      if (t < cutoff) continue;
+      const bucket = Math.floor(t / bucketMs) * bucketMs;
+      if (!buckets.has(bucket)) {
+        buckets.set(bucket, Object.fromEntries(routerIds.map(id => [id, []])));
+      }
+      const b = buckets.get(bucket)!;
+      const rid = log.router_id;
+      if (rid && !b[rid]) {
+        b[rid] = [];
+      }
+      if (log.success === 1 && rid) {
+        b[rid].push(log.latency_ms);
+      }
+    }
+
+    return Array.from(buckets.entries())
+      .sort(([a], [b]) => a - b)
+      .map(([ts, bData]) => {
+        const point: ChartPoint = { time: formatIST(ts, 'HH:mm') };
+        for (const id of routerIds) {
+          const vals = bData[id] ?? [];
+          point[id] = vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : null;
+        }
+        return point;
+      });
+  }, [data, timeRange]);
+
+  const fetchAll = () => mutate();
 
   const handleCopyIp = (ip: string) => {
     navigator.clipboard.writeText(ip);
