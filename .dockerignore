@@ -11,6 +11,7 @@ playwright-report
 playwright
 adguard/workdir
 adguard/confdir
+!adguard/confdir/AdGuardHome.yaml
 .host_ip
 dist
 .env

@@ -46,17 +46,21 @@ The recommended and easiest way to run Netsat is via Docker Compose.
    mkdir netsat && cd netsat
    nano docker-compose.yml
    ```
-   *Paste the following contents into the file (be sure to replace `yourusername` with the actual image publisher):*
+   *Paste the following contents into the file:*
    ```yaml
    services:
      web:
-       image: yourusername/netsat:latest
+       image: bimlesharma/netsat:latest
        ports:
          - "31420:3000"
        env_file:
          - .env
        environment:
          - NODE_ENV=production
+         - CLICKHOUSE_HOST=http://clickhouse:8123
+         - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
+         - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
+         - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
        depends_on:
          - clickhouse
        restart: unless-stopped
@@ -64,13 +68,16 @@ The recommended and easiest way to run Netsat is via Docker Compose.
          - netsat-network
 
      worker:
-       image: yourusername/netsat:latest
+       image: bimlesharma/netsat:latest
        command: ["node", "dist/worker/index.js"]
        env_file:
          - .env
        environment:
          - NODE_ENV=production
          - CLICKHOUSE_HOST=http://clickhouse:8123
+         - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
+         - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
+         - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
          - ADGUARD_URL=http://adguardhome:80
          - NODE_TLS_REJECT_UNAUTHORIZED=0
        depends_on:
@@ -99,12 +106,12 @@ The recommended and easiest way to run Netsat is via Docker Compose.
          - netsat-network
 
      adguardhome:
-       image: adguard/adguardhome
+       image: bimlesharma/netsat-adguard:latest
        container_name: adguardhome
        restart: unless-stopped
        volumes:
-         - ./adguard/workdir:/opt/adguardhome/work
-         - ./adguard/confdir:/opt/adguardhome/conf
+         - adguard-work:/opt/adguardhome/work
+         - adguard-conf:/opt/adguardhome/conf
        ports:
          - "53:53/tcp"
          - "53:53/udp"
@@ -113,14 +120,16 @@ The recommended and easiest way to run Netsat is via Docker Compose.
 
    volumes:
      clickhouse-data:
+     adguard-work:
+     adguard-conf:
 
    networks:
      netsat-network:
        driver: bridge
    ```
 
-2. **Configure Environment:**
-   Create an `.env` file (optional, but recommended if you want Discord alerts):
+2. **Create the Environment File (Required):**
+   Docker requires a `.env` file to exist before booting, even if it is empty. You can add Discord webhooks here later.
    ```bash
    touch .env
    ```

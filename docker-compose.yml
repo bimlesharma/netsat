@@ -27,6 +27,7 @@ services:
       - .env
     environment:
       - NODE_ENV=development
+      - CLICKHOUSE_HOST=http://clickhouse:8123
     depends_on:
       - clickhouse
     restart: unless-stopped

@@ -24,6 +24,7 @@ export async function initDb() {
         label String,
         admin_user String DEFAULT '',
         admin_pass String DEFAULT '',
+        ping_interval_sec UInt32 DEFAULT 30,
         created_at DateTime DEFAULT now()
       ) ENGINE = MergeTree()
       ORDER BY id
@@ -36,6 +37,9 @@ export async function initDb() {
   }).catch(() => {});
   await clickhouse.command({
     query: `ALTER TABLE routers ADD COLUMN IF NOT EXISTS admin_pass String DEFAULT ''`,
+  }).catch(() => {});
+  await clickhouse.command({
+    query: `ALTER TABLE routers ADD COLUMN IF NOT EXISTS ping_interval_sec UInt32 DEFAULT 30`,
   }).catch(() => {});
 
   await clickhouse.command({

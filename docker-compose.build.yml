@@ -1,7 +1,13 @@
 services:
   # This service acts as the blueprint for building the unified image
-  netsat:
+  worker:
     build:
       context: .
       dockerfile: Dockerfile
-    image: ${DOCKER_USERNAME:-bimlesharma}/netsat:latest
+    image: bimlesharma/netsat:latest
+
+  adguardhome:
+    build:
+      context: .
+      dockerfile: Dockerfile.adguard
+    image: bimlesharma/netsat-adguard:latest

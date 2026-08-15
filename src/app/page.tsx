@@ -170,9 +170,12 @@ export default function OverviewPage() {
       fetch('/api/routers'),
       fetch('/api/ping_history'),
     ]);
-    const routersData: Router[] = await routersRes.json();
-    const history: (PingLog & { router_id: string })[] = await historyRes.json();
-    return { activeRouters: Array.isArray(routersData) ? routersData : [], history };
+    const routersData: Router[] = routersRes.ok ? await routersRes.json() : [];
+    const historyData: (PingLog & { router_id: string })[] = historyRes.ok ? await historyRes.json() : [];
+    return { 
+      activeRouters: Array.isArray(routersData) ? routersData : [], 
+      history: Array.isArray(historyData) ? historyData : [] 
+    };
   }, { refreshInterval: 30000 });
 
   const routers = data?.activeRouters || [];
