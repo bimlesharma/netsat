@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { Search, Cpu, Wifi, Clock, Server, Copy, Edit3, X, Check } from 'lucide-react';
+import { Cpu, Wifi, Clock, Server, Copy, Edit3, X } from 'lucide-react';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
@@ -9,6 +9,7 @@ import { TableSkeleton, StatCardSkeleton } from '@/components/ui/skeleton';
 import { formatDistanceIST, isRecentlyActive, parseUtcDate, formatIST } from '@/lib/time';
 import { useCurrentDevice } from '@/lib/current-device';
 import { useToast } from '@/components/ui/toast';
+import { useSearch } from '@/lib/search-context';
 
 type Device = {
   mac: string;
@@ -33,13 +34,13 @@ export default function DevicesPage() {
   const [history, setHistory] = useState<DeviceHistory[]>([]);
   const [routers, setRouters] = useState<Array<{ id: string; label: string; ip: string }>>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState<'active' | 'all' | 'idle' | 'history'>('active');
   const [sortBy, setSortBy] = useState<'last_seen' | 'ip' | 'mac'>('last_seen');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [editingDevice, setEditingDevice] = useState<Device | null>(null);
   const [editNickname, setEditNickname] = useState('');
 
+  const { searchQuery } = useSearch();
   const { currentIp, isCurrentDevice } = useCurrentDevice(devices);
   const { toast } = useToast();
 
@@ -100,7 +101,7 @@ export default function DevicesPage() {
   };
 
   const filtered = useMemo(() => {
-    const q = search.toLowerCase().trim();
+    const q = searchQuery.toLowerCase().trim();
     return devices
       .filter(
         d =>
@@ -121,7 +122,7 @@ export default function DevicesPage() {
         }
         return a.mac.localeCompare(b.mac);
       });
-  }, [devices, search, sortBy]);
+  }, [devices, searchQuery, sortBy]);
 
   const activeFiltered = useMemo(() => filtered.filter(d => isRecentlyActive(d.last_seen)), [filtered]);
   const idleFiltered = useMemo(() => filtered.filter(d => !isRecentlyActive(d.last_seen)), [filtered]);
@@ -152,10 +153,10 @@ export default function DevicesPage() {
         )}
       </PageHeader>
 
-      <div className="flex-1 min-h-0 flex flex-col space-y-3 overflow-y-auto">
+      <div className="flex-1 min-h-0 flex flex-col space-y-2.5 overflow-y-auto">
         {loading ? (
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <StatCardSkeleton />
               <StatCardSkeleton />
               <StatCardSkeleton />
@@ -165,7 +166,7 @@ export default function DevicesPage() {
         ) : (
           <>
             {/* KPI Summary */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 shrink-0">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 shrink-0">
               <StatCard
                 label="Total Discovered"
                 value={devices.length}
@@ -187,8 +188,8 @@ export default function DevicesPage() {
               />
             </div>
 
-            {/* Toolbar: Search, Tabs, and Sort */}
-            <div className="surface-card p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shrink-0">
+            {/* Toolbar: Segmented Tabs and Sort Controls */}
+            <div className="surface-card p-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 shrink-0">
               {/* Tabs */}
               <div className="flex items-center gap-1 bg-zinc-900/80 border border-white/[0.08] p-0.5 rounded-md overflow-x-auto">
                 <button
@@ -233,40 +234,25 @@ export default function DevicesPage() {
                 </button>
               </div>
 
-              {/* Search & Sort */}
-              <div className="flex items-center gap-2 flex-1 max-w-lg">
-                <div className="relative flex-1 min-w-0">
-                  <Search
-                    size={13}
-                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Search IP, MAC, Hostname, Vendor..."
-                    value={search}
-                    onChange={e => setSearch(e.target.value)}
-                    className="w-full pl-8 pr-3 py-1.5 bg-zinc-900/90 border border-white/[0.08] focus:border-white/[0.2] rounded-md text-xs text-zinc-100 placeholder-zinc-500 outline-none transition-colors font-mono"
-                  />
+              {/* Sort Controls */}
+              {activeTab !== 'history' && (
+                <div className="flex items-center gap-1 shrink-0">
+                  <span className="text-[10.5px] font-mono text-zinc-500 uppercase px-1 hidden sm:inline">Sort:</span>
+                  {(['last_seen', 'ip', 'mac'] as const).map(s => (
+                    <button
+                      key={s}
+                      onClick={() => setSortBy(s)}
+                      className={`btn-interactive px-2 py-1 rounded text-[11px] font-mono font-medium cursor-pointer border ${
+                        sortBy === s
+                          ? 'bg-zinc-800 border-white/[0.15] text-white'
+                          : 'bg-zinc-900/50 border-white/[0.06] text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {s === 'last_seen' ? 'Time' : s.toUpperCase()}
+                    </button>
+                  ))}
                 </div>
-
-                {activeTab !== 'history' && (
-                  <div className="flex items-center gap-1 shrink-0">
-                    {(['last_seen', 'ip', 'mac'] as const).map(s => (
-                      <button
-                        key={s}
-                        onClick={() => setSortBy(s)}
-                        className={`btn-interactive px-2 py-1 rounded text-[11px] font-mono font-medium cursor-pointer border ${
-                          sortBy === s
-                            ? 'bg-zinc-800 border-white/[0.15] text-white'
-                            : 'bg-zinc-900/50 border-white/[0.06] text-zinc-400 hover:text-zinc-200'
-                        }`}
-                      >
-                        {s === 'last_seen' ? 'Time' : s.toUpperCase()}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              )}
             </div>
 
             {/* Devices Table or History Table */}
@@ -279,7 +265,7 @@ export default function DevicesPage() {
                         {['Status', 'IP Address', 'MAC Address', 'Device / Vendor', 'Connected AP', 'Last Seen', 'Actions'].map(h => (
                           <th
                             key={h}
-                            className="px-3.5 py-2.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono"
+                            className="px-3.5 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono"
                           >
                             {h}
                           </th>
@@ -292,7 +278,7 @@ export default function DevicesPage() {
                           <td colSpan={7} className="text-center py-16 px-4">
                             <Cpu size={24} className="text-zinc-600 mx-auto mb-2" />
                             <p className="text-xs text-zinc-500 font-mono">
-                              {search ? 'No devices match your search filter' : 'No devices recorded in this view'}
+                              {searchQuery ? `No devices match "${searchQuery}"` : 'No devices recorded in this view'}
                             </p>
                           </td>
                         </tr>
@@ -309,7 +295,7 @@ export default function DevicesPage() {
                                   : 'hover:bg-zinc-900/40'
                               }`}
                             >
-                              <td className="px-3.5 py-2.5">
+                              <td className="px-3.5 py-2">
                                 <div className="flex items-center gap-1.5">
                                   <span className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-emerald-500' : 'bg-zinc-600'}`} />
                                   <span className={`text-[11px] font-mono ${active ? 'text-emerald-400' : 'text-zinc-500'}`}>
@@ -322,7 +308,7 @@ export default function DevicesPage() {
                                   )}
                                 </div>
                               </td>
-                              <td className="px-3.5 py-2.5">
+                              <td className="px-3.5 py-2">
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-xs font-mono text-zinc-200">
                                     {device.ip}
@@ -336,7 +322,7 @@ export default function DevicesPage() {
                                   </button>
                                 </div>
                               </td>
-                              <td className="px-3.5 py-2.5">
+                              <td className="px-3.5 py-2">
                                 <div className="flex items-center gap-1.5">
                                   <span className="text-xs font-mono text-zinc-400 uppercase">
                                     {device.mac}
@@ -350,7 +336,7 @@ export default function DevicesPage() {
                                   </button>
                                 </div>
                               </td>
-                              <td className="px-3.5 py-2.5 max-w-[220px]">
+                              <td className="px-3.5 py-2 max-w-[220px]">
                                 <div className="flex flex-col">
                                   <span className="text-xs font-medium text-zinc-200 truncate">
                                     {device.hostname || device.label || 'Unknown Host'}
@@ -362,7 +348,7 @@ export default function DevicesPage() {
                                   )}
                                 </div>
                               </td>
-                              <td className="px-3.5 py-2.5">
+                              <td className="px-3.5 py-2">
                                 <select
                                   value={device.label || ''}
                                   onChange={async e => {
@@ -381,7 +367,7 @@ export default function DevicesPage() {
                                       toast('Failed to assign AP', 'error');
                                     }
                                   }}
-                                  className="px-2 py-1 rounded bg-zinc-900 border border-white/[0.08] hover:border-white/[0.18] text-xs text-zinc-300 font-mono outline-none cursor-pointer"
+                                  className="px-2 py-0.5 rounded bg-zinc-900 border border-white/[0.08] hover:border-white/[0.18] text-xs text-zinc-300 font-mono outline-none cursor-pointer"
                                 >
                                   <option value="" className="bg-[#111114] text-zinc-500">
                                     Auto (Unassigned)
@@ -393,12 +379,12 @@ export default function DevicesPage() {
                                   ))}
                                 </select>
                               </td>
-                              <td className="px-3.5 py-2.5">
+                              <td className="px-3.5 py-2">
                                 <span className="text-xs font-mono text-zinc-400">
                                   {formatDistanceIST(device.last_seen)}
                                 </span>
                               </td>
-                              <td className="px-3.5 py-2.5">
+                              <td className="px-3.5 py-2">
                                 <button
                                   onClick={() => {
                                     setEditingDevice(device);
@@ -428,7 +414,7 @@ export default function DevicesPage() {
                         {['Timestamp (IST)', 'Device / Hostname', 'IP Address', 'MAC Address'].map(h => (
                           <th
                             key={h}
-                            className="px-3.5 py-2.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono"
+                            className="px-3.5 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono"
                           >
                             {h}
                           </th>
@@ -445,10 +431,10 @@ export default function DevicesPage() {
                       ) : (
                         history.map((h, i) => (
                           <tr key={i} className="hover:bg-zinc-900/40">
-                            <td className="px-3.5 py-2.5 text-xs font-mono text-zinc-400">
+                            <td className="px-3.5 py-2 text-xs font-mono text-zinc-400">
                               {formatIST(h.timestamp, 'yyyy-MM-dd HH:mm:ss')}
                             </td>
-                            <td className="px-3.5 py-2.5 max-w-[200px]">
+                            <td className="px-3.5 py-2 max-w-[200px]">
                               <div className="flex flex-col">
                                 <span className="text-xs font-medium text-zinc-200 truncate">
                                   {h.hostname || h.ip}
@@ -460,12 +446,12 @@ export default function DevicesPage() {
                                 )}
                               </div>
                             </td>
-                            <td className="px-3.5 py-2.5">
+                            <td className="px-3.5 py-2">
                               <span className="text-xs font-mono text-zinc-200">
                                 {h.ip}
                               </span>
                             </td>
-                            <td className="px-3.5 py-2.5">
+                            <td className="px-3.5 py-2">
                               <span className="text-xs font-mono text-zinc-400 uppercase">
                                 {h.mac}
                               </span>

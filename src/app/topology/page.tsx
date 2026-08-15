@@ -5,7 +5,6 @@ import {
   Network,
   Server,
   Activity,
-  Search,
   GitFork,
   Radio,
   ExternalLink,
@@ -22,6 +21,8 @@ import { Badge } from '@/components/ui/badge';
 import { StatCardSkeleton } from '@/components/ui/skeleton';
 import { formatDistanceIST, isRecentlyActive } from '@/lib/time';
 import { useCurrentDevice } from '@/lib/current-device';
+import { useToast } from '@/components/ui/toast';
+import { useSearch } from '@/lib/search-context';
 
 export default function TopologyPage() {
   const [routers, setRouters] = useState<RouterData[]>([]);
@@ -30,11 +31,11 @@ export default function TopologyPage() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedNode, setSelectedNode] = useState<TopologyNode | null>(null);
   const [layoutMode, setLayoutMode] = useState<'tree' | 'radial'>('tree');
-  const [search, setSearch] = useState('');
   const [activeOnly, setActiveOnly] = useState(false);
-  const [copiedField, setCopiedField] = useState<string | null>(null);
 
+  const { searchQuery } = useSearch();
   const { currentIp, isCurrentDevice } = useCurrentDevice(devices);
+  const { toast } = useToast();
 
   const fetchData = useCallback(async () => {
     setIsRefreshing(true);
@@ -63,10 +64,9 @@ export default function TopologyPage() {
     return () => clearInterval(iv);
   }, [fetchData]);
 
-  const copyToClipboard = (text: string, field: string) => {
+  const copyToClipboard = (text: string, fieldName: string) => {
     navigator.clipboard.writeText(text);
-    setCopiedField(field);
-    setTimeout(() => setCopiedField(null), 1500);
+    toast(`Copied ${fieldName} to clipboard`, 'success');
   };
 
   const onlineRouters = routers.filter(r => r.is_online === 1).length;
@@ -135,10 +135,10 @@ export default function TopologyPage() {
         </div>
       </PageHeader>
 
-      <div className="flex-1 min-h-0 flex flex-col space-y-3 overflow-y-auto">
+      <div className="flex-1 min-h-0 flex flex-col space-y-2.5 overflow-y-auto">
         {loading ? (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
               <StatCardSkeleton />
               <StatCardSkeleton />
               <StatCardSkeleton />
@@ -148,7 +148,7 @@ export default function TopologyPage() {
         ) : (
           <>
             {/* Top KPI Metrics */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 shrink-0">
               <StatCard
                 label="Access Points"
                 value={`${onlineRouters} / ${routers.length}`}
@@ -176,23 +176,8 @@ export default function TopologyPage() {
               />
             </div>
 
-            {/* Search Toolbar */}
-            <div className="relative max-w-md shrink-0">
-              <Search
-                size={13}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none"
-              />
-              <input
-                type="text"
-                placeholder="Search nodes by IP, MAC, hostname..."
-                value={search}
-                onChange={e => setSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 bg-zinc-900/90 border border-white/[0.08] focus:border-white/[0.2] rounded-md text-xs text-zinc-100 placeholder-zinc-500 outline-none transition-colors font-mono"
-              />
-            </div>
-
             {/* Graph + Inspector Drawer */}
-            <div className={`grid gap-3 flex-1 min-h-0 ${selectedNode ? 'grid-cols-1 lg:grid-cols-3' : 'grid-cols-1'}`}>
+            <div className={`grid gap-2.5 flex-1 min-h-0 ${selectedNode ? 'grid-cols-1 lg:grid-cols-3' : 'grid-cols-1'}`}>
               <div className={selectedNode ? 'lg:col-span-2' : 'w-full'}>
                 <TopologyGraph
                   routers={routers}
@@ -200,7 +185,7 @@ export default function TopologyPage() {
                   selectedNodeId={selectedNode?.id ?? null}
                   onSelectNode={setSelectedNode}
                   layoutMode={layoutMode}
-                  filterQuery={search}
+                  filterQuery={searchQuery}
                   activeOnly={activeOnly}
                   currentDeviceIp={currentIp}
                 />
@@ -209,7 +194,7 @@ export default function TopologyPage() {
               {/* Node Inspector Drawer */}
               {selectedNode && (
                 <div className="surface-card p-4 rounded-md flex flex-col max-h-[620px] overflow-y-auto animate-fade-in">
-                  <div className="flex items-start justify-between gap-2 pb-3 mb-3 border-b border-white/[0.08]">
+                  <div className="flex items-start justify-between gap-2 pb-2.5 mb-2.5 border-b border-white/[0.08]">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <Badge variant="neutral">
@@ -221,7 +206,7 @@ export default function TopologyPage() {
                           </span>
                         )}
                       </div>
-                      <h3 className="text-sm font-semibold text-white mt-1.5 truncate">
+                      <h3 className="text-sm font-semibold text-white mt-1 truncate">
                         {selectedNode.label}
                       </h3>
                     </div>
@@ -242,18 +227,18 @@ export default function TopologyPage() {
                   </div>
 
                   {/* Metadata Fields */}
-                  <div className="space-y-2 mb-4">
+                  <div className="space-y-2 mb-3">
                     {/* IP */}
                     <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
                       <span className="text-[10px] font-mono text-zinc-500 uppercase block">IP Address</span>
                       <div className="flex items-center justify-between mt-0.5">
                         <span className="font-mono text-xs text-zinc-200">{selectedNode.ip}</span>
                         <button
-                          onClick={() => copyToClipboard(selectedNode.ip, 'ip')}
+                          onClick={() => copyToClipboard(selectedNode.ip, 'IP')}
                           className="btn-interactive p-1 text-zinc-400 hover:text-white cursor-pointer"
                           title="Copy IP"
                         >
-                          {copiedField === 'ip' ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                          <Copy size={12} />
                         </button>
                       </div>
                     </div>
@@ -265,11 +250,11 @@ export default function TopologyPage() {
                         <div className="flex items-center justify-between mt-0.5">
                           <span className="font-mono text-xs text-zinc-400 uppercase">{selectedNode.mac}</span>
                           <button
-                            onClick={() => copyToClipboard(selectedNode.mac!, 'mac')}
+                            onClick={() => copyToClipboard(selectedNode.mac!, 'MAC')}
                             className="btn-interactive p-1 text-zinc-400 hover:text-white cursor-pointer"
                             title="Copy MAC"
                           >
-                            {copiedField === 'mac' ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                            <Copy size={12} />
                           </button>
                         </div>
                       </div>
@@ -337,8 +322,9 @@ export default function TopologyPage() {
                               setSelectedNode(prev =>
                                 prev ? { ...prev, parentIp: selectedIp, parentLabel: newLabel } : null
                               );
+                              toast('Assigned AP node', 'success');
                             } catch (err) {
-                              console.error('Failed to assign AP', err);
+                              toast('Failed to assign AP', 'error');
                             }
                           }}
                           className="w-full px-2 py-1 rounded bg-zinc-900 border border-white/[0.08] text-xs text-zinc-200 font-mono outline-none cursor-pointer"
@@ -359,7 +345,7 @@ export default function TopologyPage() {
                       href={`http://${selectedNode.ip}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="btn-interactive flex items-center justify-center gap-1.5 w-full py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-white/[0.08] text-xs font-medium text-white transition-colors no-underline mb-3"
+                      className="btn-interactive flex items-center justify-center gap-1.5 w-full py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-white/[0.08] text-xs font-medium text-white transition-colors no-underline mb-2.5"
                     >
                       <ExternalLink size={12} />
                       <span>Open Admin Panel</span>
@@ -369,10 +355,10 @@ export default function TopologyPage() {
                   {/* Connected Clients */}
                   {connectedClients.length > 0 && (
                     <div className="pt-2 border-t border-white/[0.06]">
-                      <span className="text-[10px] font-mono text-zinc-500 uppercase block mb-1.5">
+                      <span className="text-[10px] font-mono text-zinc-500 uppercase block mb-1">
                         Connected Clients ({connectedClients.length})
                       </span>
-                      <div className="space-y-1 max-h-40 overflow-y-auto">
+                      <div className="space-y-1 max-h-36 overflow-y-auto">
                         {connectedClients.map(c => (
                           <div
                             key={c.mac}
