@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { format } from 'date-fns';
-import { Search, Globe, X, Copy, Check, Filter } from 'lucide-react';
-import { PageHeader } from '@/components/ui/page-header';
+import { X, Copy, RefreshCw } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
+import { useTopBar, TopBarActions } from '@/lib/topbar-context';
 
 type DnsLog = {
   timestamp: string;
@@ -40,8 +40,8 @@ export default function TrafficPage() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [loading, setLoading] = useState(true);
   
-  const [searchTerm, setSearchTerm] = useState('');
-  const debouncedSearchTerm = useDebounce(searchTerm, 350);
+  const { searchQuery } = useTopBar();
+  const debouncedSearchTerm = useDebounce(searchQuery, 350);
   const [statusFilter, setStatusFilter] = useState<'all' | 'allowed' | 'blocked'>('all');
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [deviceFilter, setDeviceFilter] = useState<string>('all');
@@ -103,18 +103,14 @@ export default function TrafficPage() {
   const QUICK_TYPES = ['all', 'A', 'AAAA', 'HTTPS', 'CNAME', 'TXT'];
 
   return (
-    <div className="flex flex-col md:h-full md:min-h-0">
-      <PageHeader
-        title="DNS Traffic Stream"
-        subtitle="Real-time DNS queries and domain resolution inspection"
-        icon={Globe}
-        onRefresh={fetchLogs}
-      >
-        <div className="flex items-center gap-2 flex-wrap">
+    <>
+      {/* Declarative TopBar Portal */}
+      <TopBarActions>
+        <div className="flex items-center gap-1.5 flex-wrap">
           {/* Live / Paused Button */}
           <button
             onClick={() => setIsLive(!isLive)}
-            className={`btn-interactive flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-medium cursor-pointer border ${
+            className={`btn-interactive flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-mono cursor-pointer border ${
               isLive
                 ? 'bg-zinc-900 border-emerald-500/30 text-emerald-400'
                 : 'bg-zinc-900 border-white/[0.08] text-zinc-400'
@@ -123,61 +119,33 @@ export default function TrafficPage() {
             <span className={`w-1.5 h-1.5 rounded-full ${isLive ? 'bg-emerald-500' : 'bg-zinc-500'}`} />
             <span>{isLive ? 'Live' : 'Paused'}</span>
           </button>
+
+          {/* Limit Select */}
+          <select
+            value={limit}
+            onChange={e => setLimit(e.target.value)}
+            className="px-1.5 py-0.5 bg-zinc-900 border border-white/[0.08] rounded text-[11px] text-zinc-300 font-mono outline-none cursor-pointer"
+          >
+            <option value="100">100</option>
+            <option value="200">200</option>
+            <option value="500">500</option>
+          </select>
+
+          <button
+            onClick={fetchLogs}
+            className="p-1 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
+            title="Refresh Traffic"
+          >
+            <RefreshCw size={11} />
+          </button>
         </div>
-      </PageHeader>
+      </TopBarActions>
 
-      <div className="flex-1 min-h-0 flex flex-col space-y-2.5 overflow-hidden">
-        {/* Toolbar: Search, Inline 1-Click Filter Chips, Limit */}
-        <div className="surface-card p-2.5 flex flex-col gap-2.5 shrink-0">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            {/* Search Input */}
-            <div className="relative flex-1 max-w-md">
-              <Search
-                size={13}
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none"
-              />
-              <input
-                type="text"
-                placeholder="Search domains or IP addresses..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 bg-zinc-900/90 border border-white/[0.08] focus:border-white/[0.2] rounded-md text-xs text-zinc-100 placeholder-zinc-500 outline-none transition-colors font-mono"
-              />
-            </div>
-
-            {/* Device Filter and Limit */}
-            <div className="flex items-center gap-2 shrink-0">
-              <select
-                value={deviceFilter}
-                onChange={e => setDeviceFilter(e.target.value)}
-                className="px-2 py-1 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-300 font-mono outline-none cursor-pointer max-w-[160px] truncate"
-              >
-                <option value="all">All Devices</option>
-                {devices.map(d => (
-                  <option key={d.mac} value={d.mac}>
-                    {d.label || d.hostname || d.mac}
-                  </option>
-                ))}
-              </select>
-
-              <div className="flex items-center gap-1 text-xs text-zinc-400 font-mono">
-                <span>Limit:</span>
-                <select
-                  value={limit}
-                  onChange={e => setLimit(e.target.value)}
-                  className="px-2 py-1 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-200 font-mono outline-none cursor-pointer"
-                >
-                  <option value="100">100</option>
-                  <option value="200">200</option>
-                  <option value="500">500</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Inline Quick Filter Chips Bar */}
-          <div className="flex items-center gap-1.5 pt-2 border-t border-white/[0.04] overflow-x-auto">
-            <span className="text-[10px] font-mono text-zinc-500 uppercase shrink-0 mr-1">Status:</span>
+      <div className="flex-1 min-h-0 flex flex-col space-y-2 overflow-hidden">
+        {/* Inline Quick Filter Chips Bar + Device Selector */}
+        <div className="surface-card p-2 flex items-center justify-between gap-2 overflow-x-auto shrink-0">
+          <div className="flex items-center gap-1.5">
+            <span className="text-[10px] font-mono text-zinc-500 uppercase shrink-0">Status:</span>
             {(['all', 'allowed', 'blocked'] as const).map(s => (
               <button
                 key={s}
@@ -192,8 +160,8 @@ export default function TrafficPage() {
               </button>
             ))}
 
-            <span className="text-zinc-700 mx-1">|</span>
-            <span className="text-[10px] font-mono text-zinc-500 uppercase shrink-0 mr-1">Type:</span>
+            <span className="text-zinc-700 mx-0.5">|</span>
+            <span className="text-[10px] font-mono text-zinc-500 uppercase shrink-0">Type:</span>
             {QUICK_TYPES.map(t => (
               <button
                 key={t}
@@ -208,19 +176,33 @@ export default function TrafficPage() {
               </button>
             ))}
           </div>
+
+          {/* Device Select */}
+          <select
+            value={deviceFilter}
+            onChange={e => setDeviceFilter(e.target.value)}
+            className="px-2 py-0.5 bg-zinc-900 border border-white/[0.08] rounded text-xs text-zinc-300 font-mono outline-none cursor-pointer max-w-[150px] truncate shrink-0"
+          >
+            <option value="all">All Devices</option>
+            {devices.map(d => (
+              <option key={d.mac} value={d.mac}>
+                {d.label || d.hostname || d.mac}
+              </option>
+            ))}
+          </select>
         </div>
 
-        {/* DNS Table */}
+        {/* DNS Stream Table */}
         <div className="surface-card overflow-hidden flex-1 min-h-0 flex flex-col">
           <div className="overflow-x-auto flex-1 overflow-y-auto custom-scrollbar">
             <table className="w-full text-left border-collapse min-w-[700px]">
               <thead className="sticky top-0 bg-zinc-900/90 backdrop-blur-md z-10 border-b border-white/[0.08]">
                 <tr>
-                  <th className="px-3.5 py-2.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Time</th>
-                  <th className="px-3.5 py-2.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Status</th>
-                  <th className="px-3.5 py-2.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Domain</th>
-                  <th className="px-3.5 py-2.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Type</th>
-                  <th className="px-3.5 py-2.5 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Client</th>
+                  <th className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Time</th>
+                  <th className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Status</th>
+                  <th className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Domain</th>
+                  <th className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Type</th>
+                  <th className="px-3 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono">Client</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
@@ -247,18 +229,18 @@ export default function TrafficPage() {
                         onClick={() => setSelectedLog(log)}
                         className="hover:bg-zinc-800/40 transition-colors duration-100 cursor-pointer group"
                       >
-                        <td className="px-3.5 py-2 whitespace-nowrap text-[11px] text-zinc-400 font-mono">
+                        <td className="px-3 py-1.5 whitespace-nowrap text-[10.5px] text-zinc-400 font-mono">
                           {format(new Date(log.timestamp.replace(' ', 'T') + 'Z'), 'HH:mm:ss')}
                         </td>
-                        <td className="px-3.5 py-2 whitespace-nowrap">
+                        <td className="px-3 py-1.5 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
                             <span className={`w-1.5 h-1.5 rounded-full ${isBlocked ? 'bg-red-500' : 'bg-emerald-500'}`} />
-                            <span className={`text-[11px] font-mono font-medium ${isBlocked ? 'text-red-400' : 'text-emerald-400'}`}>
+                            <span className={`text-[10.5px] font-mono font-medium ${isBlocked ? 'text-red-400' : 'text-emerald-400'}`}>
                               {isBlocked ? 'Blocked' : 'Allowed'}
                             </span>
                           </div>
                         </td>
-                        <td className="px-3.5 py-2 max-w-sm truncate">
+                        <td className="px-3 py-1.5 max-w-sm truncate">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-mono text-zinc-200 font-medium truncate" title={log.domain}>
                               {log.domain}
@@ -268,24 +250,24 @@ export default function TrafficPage() {
                                 e.stopPropagation();
                                 copyText(log.domain, log.domain);
                               }}
-                              className="opacity-0 group-hover:opacity-100 p-1 text-zinc-500 hover:text-zinc-200 transition-opacity cursor-pointer"
+                              className="opacity-0 group-hover:opacity-100 p-0.5 text-zinc-500 hover:text-zinc-200 transition-opacity cursor-pointer"
                               title="Copy domain"
                             >
-                              <Copy size={11} />
+                              <Copy size={10} />
                             </button>
                           </div>
                         </td>
-                        <td className="px-3.5 py-2 whitespace-nowrap">
-                          <span className="px-1.5 py-0.5 rounded bg-zinc-800 border border-white/[0.06] text-[10px] font-mono text-zinc-300">
+                        <td className="px-3 py-1.5 whitespace-nowrap">
+                          <span className="px-1.5 py-0.2 rounded bg-zinc-800 border border-white/[0.06] text-[10px] font-mono text-zinc-300">
                             {log.type}
                           </span>
                         </td>
-                        <td className="px-3.5 py-2 whitespace-nowrap">
+                        <td className="px-3 py-1.5 whitespace-nowrap">
                           <div className="flex flex-col">
                             <span className="text-xs font-medium text-zinc-200 truncate">
                               {log.hostname || log.device_ip}
                             </span>
-                            <span className="text-[10px] text-zinc-500 font-mono uppercase">
+                            <span className="text-[9.5px] text-zinc-500 font-mono uppercase">
                               {log.device_mac}
                             </span>
                           </div>
@@ -300,7 +282,7 @@ export default function TrafficPage() {
         </div>
 
         {/* Footer Entry Count */}
-        <div className="flex items-center justify-between text-xs font-mono text-zinc-500 px-1 shrink-0">
+        <div className="flex items-center justify-between text-[11px] font-mono text-zinc-500 px-1 shrink-0">
           <span>{logs.length} entries displayed</span>
           <span>Auto-refreshing every 3s</span>
         </div>
@@ -313,25 +295,25 @@ export default function TrafficPage() {
             className="absolute inset-0 bg-black/60 backdrop-blur-xs transition-opacity"
             onClick={() => setSelectedLog(null)}
           />
-          <div className="relative w-full sm:max-w-md h-full bg-[#111114] border-l border-white/[0.08] shadow-2xl p-5 overflow-y-auto z-10 animate-fade-in flex flex-col justify-between">
+          <div className="relative w-full sm:max-w-md h-full bg-[#111114] border-l border-white/[0.08] shadow-2xl p-4 overflow-y-auto z-10 animate-fade-in flex flex-col justify-between">
             <div>
-              <div className="flex items-start justify-between gap-2 pb-3 mb-4 border-b border-white/[0.08]">
+              <div className="flex items-start justify-between gap-2 pb-2 mb-3 border-b border-white/[0.08]">
                 <div>
-                  <h2 className="text-sm font-semibold text-white">DNS Query Inspector</h2>
-                  <p className="text-xs text-zinc-400 mt-0.5">Telemetry and packet details</p>
+                  <h2 className="text-xs font-semibold text-white">DNS Query Inspector</h2>
+                  <p className="text-[11px] text-zinc-400 font-mono mt-0.5">Telemetry and packet details</p>
                 </div>
                 <button
                   onClick={() => setSelectedLog(null)}
                   className="p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
                 >
-                  <X size={15} />
+                  <X size={14} />
                 </button>
               </div>
 
               {/* Status Indicator */}
-              <div className="mb-4">
-                <div className="flex items-center gap-2 p-2.5 rounded bg-zinc-900/60 border border-white/[0.04]">
-                  <span className={`w-2 h-2 rounded-full ${selectedLog.action === 'blocked' ? 'bg-red-500' : 'bg-emerald-500'}`} />
+              <div className="mb-3">
+                <div className="flex items-center gap-2 p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                  <span className={`w-1.5 h-1.5 rounded-full ${selectedLog.action === 'blocked' ? 'bg-red-500' : 'bg-emerald-500'}`} />
                   <span className="text-xs font-mono font-semibold text-zinc-200">
                     Resolution: {selectedLog.action}
                   </span>
@@ -339,30 +321,30 @@ export default function TrafficPage() {
               </div>
 
               {/* Fields */}
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {/* Domain */}
-                <div className="p-2.5 rounded bg-zinc-900/60 border border-white/[0.04]">
-                  <span className="text-[10px] font-mono text-zinc-500 uppercase block">Domain</span>
-                  <div className="flex items-center justify-between mt-1">
+                <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                  <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">Domain</span>
+                  <div className="flex items-center justify-between mt-0.5">
                     <span className="text-xs font-mono text-zinc-100 break-all">{selectedLog.domain}</span>
                     <button
                       onClick={() => copyText(selectedLog.domain, selectedLog.domain)}
                       className="btn-interactive p-1 text-zinc-400 hover:text-white cursor-pointer shrink-0 ml-2"
                       title="Copy Domain"
                     >
-                      <Copy size={12} />
+                      <Copy size={11} />
                     </button>
                   </div>
                 </div>
 
                 {/* Type & Timestamp */}
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="p-2.5 rounded bg-zinc-900/60 border border-white/[0.04]">
-                    <span className="text-[10px] font-mono text-zinc-500 uppercase block">Record Type</span>
+                  <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                    <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">Record Type</span>
                     <span className="text-xs font-mono text-zinc-100 font-semibold mt-0.5 block">{selectedLog.type}</span>
                   </div>
-                  <div className="p-2.5 rounded bg-zinc-900/60 border border-white/[0.04]">
-                    <span className="text-[10px] font-mono text-zinc-500 uppercase block">Timestamp</span>
+                  <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                    <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">Timestamp</span>
                     <span className="text-xs font-mono text-zinc-400 mt-0.5 block">
                       {format(new Date(selectedLog.timestamp.replace(' ', 'T') + 'Z'), 'HH:mm:ss')}
                     </span>
@@ -370,8 +352,8 @@ export default function TrafficPage() {
                 </div>
 
                 {/* Client Device */}
-                <div className="p-2.5 rounded bg-zinc-900/60 border border-white/[0.04] space-y-1.5">
-                  <span className="text-[10px] font-mono text-zinc-500 uppercase block">Client Device</span>
+                <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04] space-y-1">
+                  <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">Client Device</span>
                   <div className="flex justify-between text-xs font-mono">
                     <span className="text-zinc-500">Hostname:</span>
                     <span className="text-zinc-200">{selectedLog.hostname || 'Unknown'}</span>
@@ -390,13 +372,13 @@ export default function TrafficPage() {
 
             <button
               onClick={() => setSelectedLog(null)}
-              className="btn-interactive w-full py-2 rounded bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white transition-colors cursor-pointer mt-4"
+              className="btn-interactive w-full py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 text-xs font-medium text-white transition-colors cursor-pointer mt-3"
             >
               Close Inspector
             </button>
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

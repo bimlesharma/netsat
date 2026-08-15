@@ -2,27 +2,25 @@
 
 import React, { useEffect, useState, useCallback } from 'react';
 import {
-  Network,
   Server,
   Activity,
   GitFork,
   Radio,
   ExternalLink,
   Copy,
-  Check,
   X,
   Wifi,
   Clock,
+  RefreshCw,
 } from 'lucide-react';
 import { TopologyGraph, TopologyNode, RouterData, DeviceData } from '@/components/topology-graph';
-import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { StatCardSkeleton } from '@/components/ui/skeleton';
 import { formatDistanceIST, isRecentlyActive } from '@/lib/time';
 import { useCurrentDevice } from '@/lib/current-device';
 import { useToast } from '@/components/ui/toast';
-import { useSearch } from '@/lib/search-context';
+import { useTopBar, TopBarActions } from '@/lib/topbar-context';
 
 export default function TopologyPage() {
   const [routers, setRouters] = useState<RouterData[]>([]);
@@ -33,7 +31,7 @@ export default function TopologyPage() {
   const [layoutMode, setLayoutMode] = useState<'tree' | 'radial'>('tree');
   const [activeOnly, setActiveOnly] = useState(false);
 
-  const { searchQuery } = useSearch();
+  const { searchQuery } = useTopBar();
   const { currentIp, isCurrentDevice } = useCurrentDevice(devices);
   const { toast } = useToast();
 
@@ -79,52 +77,46 @@ export default function TopologyPage() {
     : [];
 
   return (
-    <div className="flex flex-col md:h-full md:min-h-0">
-      <PageHeader
-        title="Network Topology"
-        subtitle="Physical mesh layout & host associations across 4 access points"
-        icon={Network}
-        onRefresh={fetchData}
-        isRefreshing={isRefreshing}
-      >
+    <>
+      {/* Declarative TopBar Portal */}
+      <TopBarActions>
         <div className="flex items-center gap-1.5 flex-wrap">
           {currentIp && (
-            <div className="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded bg-zinc-900 border border-white/[0.08] text-xs font-mono text-zinc-300">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>You: {currentIp}</span>
-            </div>
+            <span className="hidden xl:inline text-[10px] font-mono text-zinc-400 bg-zinc-900 border border-white/[0.06] px-1.5 py-0.5 rounded">
+              You: {currentIp}
+            </span>
           )}
 
           {/* Layout Mode Segmented Control */}
-          <div className="flex bg-zinc-900/80 border border-white/[0.08] p-0.5 rounded-md gap-0.5">
+          <div className="flex bg-zinc-900/80 border border-white/[0.08] p-0.5 rounded gap-0.5">
             <button
               onClick={() => setLayoutMode('tree')}
-              className={`btn-interactive flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium cursor-pointer ${
+              className={`btn-interactive flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-mono cursor-pointer ${
                 layoutMode === 'tree'
                   ? 'bg-zinc-800 text-white shadow-xs'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <GitFork size={12} />
-              <span className="hidden sm:inline">Tree</span>
+              <GitFork size={10} />
+              <span>Tree</span>
             </button>
             <button
               onClick={() => setLayoutMode('radial')}
-              className={`btn-interactive flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium cursor-pointer ${
+              className={`btn-interactive flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-mono cursor-pointer ${
                 layoutMode === 'radial'
                   ? 'bg-zinc-800 text-white shadow-xs'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
-              <Radio size={12} />
-              <span className="hidden sm:inline">Radial</span>
+              <Radio size={10} />
+              <span>Radial</span>
             </button>
           </div>
 
-          {/* Active Filter */}
+          {/* Active Filter Button */}
           <button
             onClick={() => setActiveOnly(v => !v)}
-            className={`btn-interactive px-2 py-1 rounded text-xs font-mono font-medium cursor-pointer border ${
+            className={`btn-interactive px-1.5 py-0.5 rounded text-[10.5px] font-mono cursor-pointer border ${
               activeOnly
                 ? 'bg-zinc-800 border-white/[0.15] text-white'
                 : 'bg-zinc-900/50 border-white/[0.06] text-zinc-400 hover:text-zinc-200'
@@ -132,8 +124,17 @@ export default function TopologyPage() {
           >
             {activeOnly ? '● Active' : '○ All'}
           </button>
+
+          <button
+            onClick={fetchData}
+            disabled={isRefreshing}
+            className="p-1 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer disabled:opacity-50"
+            title="Refresh Topology"
+          >
+            <RefreshCw size={11} className={isRefreshing ? 'animate-spin' : ''} />
+          </button>
         </div>
-      </PageHeader>
+      </TopBarActions>
 
       <div className="flex-1 min-h-0 flex flex-col space-y-2.5 overflow-y-auto">
         {loading ? (
@@ -193,20 +194,20 @@ export default function TopologyPage() {
 
               {/* Node Inspector Drawer */}
               {selectedNode && (
-                <div className="surface-card p-4 rounded-md flex flex-col max-h-[620px] overflow-y-auto animate-fade-in">
-                  <div className="flex items-start justify-between gap-2 pb-2.5 mb-2.5 border-b border-white/[0.08]">
+                <div className="surface-card p-3.5 rounded-md flex flex-col max-h-[640px] overflow-y-auto animate-fade-in">
+                  <div className="flex items-start justify-between gap-2 pb-2 mb-2 border-b border-white/[0.08]">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
                         <Badge variant="neutral">
                           {selectedNode.type.replace('_', ' ').toUpperCase()}
                         </Badge>
                         {(isCurrentDevice(selectedNode.ip) || (selectedNode.mac && isCurrentDevice(selectedNode.mac))) && (
-                          <span className="text-[10px] font-mono bg-zinc-800 border border-white/[0.1] text-blue-400 px-1.5 py-0.5 rounded">
+                          <span className="text-[10px] font-mono bg-zinc-800 border border-white/[0.1] text-blue-400 px-1.5 py-0.2 rounded">
                             This Device
                           </span>
                         )}
                       </div>
-                      <h3 className="text-sm font-semibold text-white mt-1 truncate">
+                      <h3 className="text-xs font-semibold text-white mt-1 truncate">
                         {selectedNode.label}
                       </h3>
                     </div>
@@ -215,13 +216,13 @@ export default function TopologyPage() {
                       className="p-1 rounded text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
                       aria-label="Close inspector"
                     >
-                      <X size={14} />
+                      <X size={13} />
                     </button>
                   </div>
 
-                  <div className="flex items-center gap-1.5 mb-3 text-xs">
+                  <div className="flex items-center gap-1.5 mb-2.5 text-xs">
                     <span className={`w-1.5 h-1.5 rounded-full ${selectedNode.isOnline ? 'bg-emerald-500' : 'bg-red-500'}`} />
-                    <span className={`font-mono text-[11px] ${selectedNode.isOnline ? 'text-emerald-400' : 'text-red-400'}`}>
+                    <span className={`font-mono text-[10.5px] ${selectedNode.isOnline ? 'text-emerald-400' : 'text-red-400'}`}>
                       {selectedNode.isOnline ? 'Active on Network' : 'Offline / Unreachable'}
                     </span>
                   </div>
@@ -230,7 +231,7 @@ export default function TopologyPage() {
                   <div className="space-y-2 mb-3">
                     {/* IP */}
                     <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
-                      <span className="text-[10px] font-mono text-zinc-500 uppercase block">IP Address</span>
+                      <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">IP Address</span>
                       <div className="flex items-center justify-between mt-0.5">
                         <span className="font-mono text-xs text-zinc-200">{selectedNode.ip}</span>
                         <button
@@ -238,7 +239,7 @@ export default function TopologyPage() {
                           className="btn-interactive p-1 text-zinc-400 hover:text-white cursor-pointer"
                           title="Copy IP"
                         >
-                          <Copy size={12} />
+                          <Copy size={11} />
                         </button>
                       </div>
                     </div>
@@ -246,7 +247,7 @@ export default function TopologyPage() {
                     {/* MAC */}
                     {selectedNode.mac && (
                       <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
-                        <span className="text-[10px] font-mono text-zinc-500 uppercase block">MAC Address</span>
+                        <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">MAC Address</span>
                         <div className="flex items-center justify-between mt-0.5">
                           <span className="font-mono text-xs text-zinc-400 uppercase">{selectedNode.mac}</span>
                           <button
@@ -254,7 +255,7 @@ export default function TopologyPage() {
                             className="btn-interactive p-1 text-zinc-400 hover:text-white cursor-pointer"
                             title="Copy MAC"
                           >
-                            <Copy size={12} />
+                            <Copy size={11} />
                           </button>
                         </div>
                       </div>
@@ -263,7 +264,7 @@ export default function TopologyPage() {
                     {/* Vendor / Hostname */}
                     {(selectedNode.vendor || selectedNode.hostname) && (
                       <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
-                        <span className="text-[10px] font-mono text-zinc-500 uppercase block">Vendor / Hostname</span>
+                        <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">Vendor / Hostname</span>
                         <span className="text-xs text-zinc-200 block mt-0.5 truncate">
                           {selectedNode.vendor || selectedNode.hostname}
                         </span>
@@ -274,11 +275,11 @@ export default function TopologyPage() {
                     {selectedNode.latencyMs !== undefined && (
                       <div className="grid grid-cols-2 gap-2">
                         <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
-                          <span className="text-[10px] font-mono text-zinc-500 uppercase block">Latency</span>
+                          <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">Latency</span>
                           <span className="text-xs font-mono font-semibold text-zinc-100">{Math.round(selectedNode.latencyMs)} ms</span>
                         </div>
                         <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
-                          <span className="text-[10px] font-mono text-zinc-500 uppercase block">24H Uptime</span>
+                          <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">24H Uptime</span>
                           <span className="text-xs font-mono font-semibold text-zinc-100">{selectedNode.uptime24h ?? 100}%</span>
                         </div>
                       </div>
@@ -287,7 +288,7 @@ export default function TopologyPage() {
                     {/* Last Seen */}
                     {selectedNode.lastSeen && (
                       <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
-                        <span className="text-[10px] font-mono text-zinc-500 uppercase block">Last Seen</span>
+                        <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">Last Seen</span>
                         <span className="text-xs font-mono text-zinc-400 block mt-0.5">
                           {formatDistanceIST(selectedNode.lastSeen)}
                         </span>
@@ -297,7 +298,7 @@ export default function TopologyPage() {
                     {/* Assign AP */}
                     {selectedNode.type === 'device' && selectedNode.mac && (
                       <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
-                        <span className="text-[10px] font-mono text-zinc-500 uppercase block mb-1">
+                        <span className="text-[9.5px] font-mono text-zinc-500 uppercase block mb-1">
                           Assigned Access Point
                         </span>
                         <select
@@ -327,7 +328,7 @@ export default function TopologyPage() {
                               toast('Failed to assign AP', 'error');
                             }
                           }}
-                          className="w-full px-2 py-1 rounded bg-zinc-900 border border-white/[0.08] text-xs text-zinc-200 font-mono outline-none cursor-pointer"
+                          className="w-full px-2 py-0.5 rounded bg-zinc-900 border border-white/[0.08] text-xs text-zinc-200 font-mono outline-none cursor-pointer"
                         >
                           {routers.map(r => (
                             <option key={r.id} value={r.ip} className="bg-[#111114] text-zinc-200">
@@ -347,7 +348,7 @@ export default function TopologyPage() {
                       rel="noreferrer"
                       className="btn-interactive flex items-center justify-center gap-1.5 w-full py-1.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-white/[0.08] text-xs font-medium text-white transition-colors no-underline mb-2.5"
                     >
-                      <ExternalLink size={12} />
+                      <ExternalLink size={11} />
                       <span>Open Admin Panel</span>
                     </a>
                   )}
@@ -355,10 +356,10 @@ export default function TopologyPage() {
                   {/* Connected Clients */}
                   {connectedClients.length > 0 && (
                     <div className="pt-2 border-t border-white/[0.06]">
-                      <span className="text-[10px] font-mono text-zinc-500 uppercase block mb-1">
+                      <span className="text-[9.5px] font-mono text-zinc-500 uppercase block mb-1">
                         Connected Clients ({connectedClients.length})
                       </span>
-                      <div className="space-y-1 max-h-36 overflow-y-auto">
+                      <div className="space-y-1 max-h-32 overflow-y-auto">
                         {connectedClients.map(c => (
                           <div
                             key={c.mac}
@@ -379,6 +380,6 @@ export default function TopologyPage() {
           </>
         )}
       </div>
-    </div>
+    </>
   );
 }

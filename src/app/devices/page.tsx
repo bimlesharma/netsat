@@ -1,15 +1,14 @@
 'use client';
 
 import React, { useEffect, useState, useMemo } from 'react';
-import { Cpu, Wifi, Clock, Server, Copy, Edit3, X } from 'lucide-react';
-import { PageHeader } from '@/components/ui/page-header';
+import { Cpu, Wifi, Clock, Server, Copy, Edit3, X, RefreshCw } from 'lucide-react';
 import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { TableSkeleton, StatCardSkeleton } from '@/components/ui/skeleton';
 import { formatDistanceIST, isRecentlyActive, parseUtcDate, formatIST } from '@/lib/time';
 import { useCurrentDevice } from '@/lib/current-device';
 import { useToast } from '@/components/ui/toast';
-import { useSearch } from '@/lib/search-context';
+import { useTopBar, TopBarActions } from '@/lib/topbar-context';
 
 type Device = {
   mac: string;
@@ -40,7 +39,7 @@ export default function DevicesPage() {
   const [editingDevice, setEditingDevice] = useState<Device | null>(null);
   const [editNickname, setEditNickname] = useState('');
 
-  const { searchQuery } = useSearch();
+  const { searchQuery } = useTopBar();
   const { currentIp, isCurrentDevice } = useCurrentDevice(devices);
   const { toast } = useToast();
 
@@ -137,21 +136,25 @@ export default function DevicesPage() {
   const idleCount = devices.length - activeCount;
 
   return (
-    <div className="flex flex-col md:h-full md:min-h-0">
-      <PageHeader
-        title="Network Devices"
-        subtitle="Discovered LAN hosts with active ARP telemetry & vendor identification"
-        icon={Cpu}
-        onRefresh={() => fetchDevices(true)}
-        isRefreshing={isRefreshing}
-      >
-        {currentIp && (
-          <div className="flex items-center gap-1.5 px-2 py-1 rounded bg-zinc-900 border border-white/[0.08] text-xs font-mono text-zinc-300">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>You: {currentIp}</span>
-          </div>
-        )}
-      </PageHeader>
+    <>
+      {/* Declarative TopBar Portal */}
+      <TopBarActions>
+        <div className="flex items-center gap-1.5">
+          {currentIp && (
+            <span className="hidden sm:inline text-[10px] font-mono text-zinc-400 bg-zinc-900 border border-white/[0.06] px-1.5 py-0.5 rounded">
+              You: {currentIp}
+            </span>
+          )}
+          <button
+            onClick={() => fetchDevices(true)}
+            disabled={isRefreshing}
+            className="p-1 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer disabled:opacity-50"
+            title="Scan ARP Network"
+          >
+            <RefreshCw size={11} className={isRefreshing ? 'animate-spin' : ''} />
+          </button>
+        </div>
+      </TopBarActions>
 
       <div className="flex-1 min-h-0 flex flex-col space-y-2.5 overflow-y-auto">
         {loading ? (
@@ -517,6 +520,6 @@ export default function DevicesPage() {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

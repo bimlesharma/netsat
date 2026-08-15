@@ -11,14 +11,14 @@ import {
   ResponsiveContainer,
   Legend,
 } from 'recharts';
-import { Clock, Globe, ArrowUpRight, Activity, Server, CheckCircle2, Copy, Check } from 'lucide-react';
-import { PageHeader } from '@/components/ui/page-header';
+import { Clock, ArrowUpRight, Activity, Server, CheckCircle2, Copy, RefreshCw } from 'lucide-react';
 import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { UptimeStrip } from '@/components/ui/uptime-strip';
 import { StatCardSkeleton, ChartSkeleton } from '@/components/ui/skeleton';
 import { formatIST, formatDistanceIST, parseUtcDate } from '@/lib/time';
 import { useToast } from '@/components/ui/toast';
+import { TopBarActions } from '@/lib/topbar-context';
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 
@@ -63,7 +63,7 @@ function RouterCard({
   const uptime = router.uptime_24h != null ? router.uptime_24h : 100;
 
   return (
-    <div className="surface-card surface-card-hover p-3.5 flex flex-col justify-between gap-3 animate-fade-in">
+    <div className="surface-card surface-card-hover p-3 flex flex-col justify-between gap-2.5 animate-fade-in">
       <div>
         {/* Card Header */}
         <div className="flex items-start justify-between gap-2">
@@ -96,7 +96,7 @@ function RouterCard({
         </div>
 
         {/* Hero Latency / Status */}
-        <div className="mt-3 mb-2 flex items-baseline gap-1.5">
+        <div className="mt-2.5 mb-1.5 flex items-baseline gap-1.5">
           <span className="text-2xl font-bold font-mono tracking-tight text-white">
             {online ? Math.round(router.latency_ms) : '—'}
           </span>
@@ -104,7 +104,7 @@ function RouterCard({
         </div>
 
         {/* Uptime Segmented Strip */}
-        <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+        <div className="p-1.5 rounded bg-zinc-900/60 border border-white/[0.04]">
           <UptimeStrip
             label="24h Timeline"
             uptimePercent={uptime}
@@ -114,9 +114,9 @@ function RouterCard({
       </div>
 
       {/* Footer Last Seen & Admin Link */}
-      <div className="pt-2.5 border-t border-white/[0.06] flex items-center justify-between text-[11px] text-zinc-500 font-mono">
+      <div className="pt-2 border-t border-white/[0.06] flex items-center justify-between text-[10.5px] text-zinc-500 font-mono">
         <span className="flex items-center gap-1 truncate text-zinc-400">
-          <Clock size={11} className="shrink-0 text-zinc-500" />
+          <Clock size={10} className="shrink-0 text-zinc-500" />
           {router.last_seen ? formatDistanceIST(router.last_seen) : 'Never'}
         </span>
         <a
@@ -126,7 +126,7 @@ function RouterCard({
           className="inline-flex items-center gap-0.5 text-zinc-400 hover:text-white transition-colors"
         >
           Admin
-          <ArrowUpRight size={11} />
+          <ArrowUpRight size={10} />
         </a>
       </div>
     </div>
@@ -146,13 +146,13 @@ function CustomTooltip({
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="surface-card p-2.5 rounded-md border border-white/[0.12] text-xs shadow-xl min-w-[140px]">
-      <p className="text-zinc-400 font-mono text-[11px] mb-1.5 pb-1 border-b border-white/[0.06]">
+    <div className="surface-card p-2 rounded border border-white/[0.12] text-xs shadow-xl min-w-[130px]">
+      <p className="text-zinc-400 font-mono text-[10.5px] mb-1 pb-1 border-b border-white/[0.06]">
         {label} IST
       </p>
-      <div className="space-y-1">
+      <div className="space-y-0.5">
         {payload.map(p => (
-          <div key={p.name} className="flex items-center justify-between gap-3 text-[11px]">
+          <div key={p.name} className="flex items-center justify-between gap-3 text-[10.5px]">
             <div className="flex items-center gap-1.5 min-w-0">
               <span
                 className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -178,7 +178,6 @@ export default function OverviewPage() {
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [timeRange, setTimeRange] = useState<TimeRange>('6h');
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const { toast } = useToast();
 
   const fetchAll = useCallback(async () => {
@@ -230,7 +229,6 @@ export default function OverviewPage() {
         });
 
       setChartData(points);
-      setLastUpdated(new Date());
     } catch (err) {
       console.error('Failed to fetch overview data', err);
     } finally {
@@ -258,20 +256,28 @@ export default function OverviewPage() {
     routers.filter(r => r.uptime_24h != null).reduce((s, r, _, a) => s + r.uptime_24h! / a.length, 0);
 
   return (
-    <div className="flex flex-col md:h-full md:min-h-0">
-      <PageHeader
-        title="Network Overview"
-        subtitle="Live telemetry and health status across all 4 AP routers"
-        icon={Globe}
-        lastUpdated={lastUpdated}
-        onRefresh={fetchAll}
-        isRefreshing={isRefreshing}
-      />
+    <>
+      {/* Declarative TopBar Portal */}
+      <TopBarActions>
+        <div className="flex items-center gap-1.5">
+          <span className="text-[10px] font-mono text-zinc-400 hidden md:inline">
+            {onlineCount}/{routers.length} APs Online
+          </span>
+          <button
+            onClick={fetchAll}
+            disabled={isRefreshing}
+            className="p-1 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer disabled:opacity-50"
+            title="Refresh Overview"
+          >
+            <RefreshCw size={11} className={isRefreshing ? 'animate-spin' : ''} />
+          </button>
+        </div>
+      </TopBarActions>
 
-      <div className="flex-1 min-h-0 flex flex-col space-y-3 overflow-y-auto">
+      <div className="flex-1 min-h-0 flex flex-col space-y-2.5 overflow-y-auto">
         {loading ? (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
               <StatCardSkeleton />
               <StatCardSkeleton />
               <StatCardSkeleton />
@@ -282,7 +288,7 @@ export default function OverviewPage() {
         ) : (
           <>
             {/* Top KPI Metrics */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 shrink-0">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 shrink-0">
               <StatCard
                 label="Monitored APs"
                 value={`${onlineCount} / ${routers.length}`}
@@ -312,11 +318,11 @@ export default function OverviewPage() {
 
             {/* Router Node Cards Grid with Uptime Timeline Strips */}
             <div className="shrink-0">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-zinc-300">Access Point Fleet</span>
-                <span className="text-[11px] font-mono text-zinc-500">{routers.length} Nodes</span>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[11px] font-semibold text-zinc-300 uppercase tracking-wider font-mono">Access Point Fleet</span>
+                <span className="text-[10.5px] font-mono text-zinc-500">{routers.length} Nodes</span>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
                 {routers.map((router, i) => (
                   <RouterCard
                     key={router.id}
@@ -329,22 +335,22 @@ export default function OverviewPage() {
             </div>
 
             {/* Latency History Chart */}
-            <div className="surface-card p-3.5 sm:p-4 flex flex-col min-h-[340px] md:min-h-0 md:flex-1 animate-fade-in">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3 shrink-0">
+            <div className="surface-card p-3 sm:p-3.5 flex flex-col min-h-[300px] md:min-h-0 md:flex-1 animate-fade-in">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
                 <div>
                   <h2 className="text-xs font-semibold text-zinc-200">Latency History</h2>
-                  <p className="text-[11px] text-zinc-500 font-mono mt-0.5">
-                    Response time per router in milliseconds
+                  <p className="text-[10.5px] text-zinc-500 font-mono mt-0.5">
+                    ICMP ping response times in milliseconds
                   </p>
                 </div>
 
                 {/* Time Range Selector */}
-                <div className="flex items-center gap-1 bg-zinc-900/80 border border-white/[0.08] p-0.5 rounded-md self-start sm:self-auto">
+                <div className="flex items-center gap-1 bg-zinc-900/80 border border-white/[0.08] p-0.5 rounded self-start sm:self-auto">
                   {(['1h', '6h', '24h'] as TimeRange[]).map(r => (
                     <button
                       key={r}
                       onClick={() => setTimeRange(r)}
-                      className={`btn-interactive px-2.5 py-1 rounded text-xs font-mono font-medium cursor-pointer ${
+                      className={`btn-interactive px-2 py-0.5 rounded text-[11px] font-mono font-medium cursor-pointer ${
                         timeRange === r
                           ? 'bg-zinc-800 text-white shadow-xs'
                           : 'text-zinc-400 hover:text-zinc-200'
@@ -363,7 +369,7 @@ export default function OverviewPage() {
               ) : (
                 <div className="w-full flex-1 min-h-0">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                    <AreaChart data={chartData} margin={{ top: 6, right: 6, left: -24, bottom: 0 }}>
                       <defs>
                         {routers.map((r, i) => (
                           <linearGradient key={r.id} id={`grad-${i}`} x1="0" y1="0" x2="0" y2="1">
@@ -375,12 +381,12 @@ export default function OverviewPage() {
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
                       <XAxis
                         dataKey="time"
-                        tick={{ fill: '#71717a', fontSize: 10, fontFamily: 'monospace' }}
+                        tick={{ fill: '#71717a', fontSize: 9.5, fontFamily: 'monospace' }}
                         axisLine={false}
                         tickLine={false}
                       />
                       <YAxis
-                        tick={{ fill: '#71717a', fontSize: 10, fontFamily: 'monospace' }}
+                        tick={{ fill: '#71717a', fontSize: 9.5, fontFamily: 'monospace' }}
                         axisLine={false}
                         tickLine={false}
                         tickFormatter={v => `${v}ms`}
@@ -390,7 +396,7 @@ export default function OverviewPage() {
                         formatter={value => {
                           const r = routers.find(r => r.id === value);
                           return (
-                            <span className="text-[11px] text-zinc-400 font-medium mr-3">
+                            <span className="text-[10.5px] text-zinc-400 font-medium mr-2.5">
                               {r?.label ?? value}
                             </span>
                           );
@@ -417,6 +423,6 @@ export default function OverviewPage() {
           </>
         )}
       </div>
-    </div>
+    </>
   );
 }

@@ -1,15 +1,15 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, Clock, Filter, Download, FileText, Copy } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock, Download, RefreshCw, Copy } from 'lucide-react';
 import { formatDuration, intervalToDuration } from 'date-fns';
-import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { UptimeStrip } from '@/components/ui/uptime-strip';
 import { StatCardSkeleton } from '@/components/ui/skeleton';
 import { formatIST } from '@/lib/time';
 import { useToast } from '@/components/ui/toast';
+import { TopBarActions } from '@/lib/topbar-context';
 
 type Outage = {
   id: string;
@@ -106,29 +106,33 @@ export default function LogsPage() {
   const longestOutage = outages.reduce((max, o) => Math.max(max, o.duration_seconds), 0);
 
   return (
-    <div className="flex flex-col md:h-full md:min-h-0">
-      <PageHeader
-        title="Downtime & Outage Logs"
-        subtitle="Chronological audit history of AP connectivity drops"
-        icon={FileText}
-        onRefresh={fetchData}
-        isRefreshing={isRefreshing}
-      >
-        {outages.length > 0 && (
+    <>
+      {/* Declarative TopBar Portal */}
+      <TopBarActions>
+        <div className="flex items-center gap-1.5">
+          {outages.length > 0 && (
+            <button
+              onClick={() => exportCSV(filtered)}
+              className="btn-interactive flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] text-zinc-300 hover:text-white cursor-pointer"
+            >
+              <Download size={11} />
+              <span>Export CSV</span>
+            </button>
+          )}
           <button
-            onClick={() => exportCSV(filtered)}
-            className="btn-interactive flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-mono font-medium bg-zinc-900 hover:bg-zinc-800 border border-white/[0.08] text-zinc-300 hover:text-white cursor-pointer"
+            onClick={fetchData}
+            className="p-1 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
+            title="Refresh Logs"
           >
-            <Download size={12} />
-            <span>Export CSV</span>
+            <RefreshCw size={11} className={isRefreshing ? 'animate-spin' : ''} />
           </button>
-        )}
-      </PageHeader>
+        </div>
+      </TopBarActions>
 
-      <div className="flex-1 min-h-0 flex flex-col space-y-3 overflow-y-auto">
+      <div className="flex-1 min-h-0 flex flex-col space-y-2.5 overflow-y-auto">
         {loading ? (
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <StatCardSkeleton />
               <StatCardSkeleton />
               <StatCardSkeleton />
@@ -137,7 +141,7 @@ export default function LogsPage() {
         ) : (
           <>
             {/* Top KPI Metrics */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 shrink-0">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 shrink-0">
               <StatCard
                 label="Active Outages"
                 value={active.length}
@@ -164,11 +168,11 @@ export default function LogsPage() {
             </div>
 
             {/* Router Uptime Strips Grid */}
-            <div className="surface-card p-3.5 space-y-3 shrink-0">
-              <span className="text-xs font-semibold text-zinc-200 block">Fleet Uptime Health</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="surface-card p-3 space-y-2.5 shrink-0">
+              <span className="text-[11px] font-semibold text-zinc-200 font-mono uppercase tracking-wider block">Fleet Uptime Health</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {routers.map(r => (
-                  <div key={r.id} className="p-2.5 rounded bg-zinc-900/60 border border-white/[0.04]">
+                  <div key={r.id} className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-xs font-medium text-white truncate">{r.label}</span>
                       <span className="text-[10px] font-mono text-zinc-500">{r.ip}</span>
@@ -185,21 +189,21 @@ export default function LogsPage() {
 
             {/* Active Outage Alert */}
             {active.length > 0 && (
-              <div className="p-3 rounded bg-red-950/30 border border-red-500/20 flex items-center gap-2.5 text-xs font-mono text-red-400 shrink-0">
-                <AlertCircle size={14} className="shrink-0 text-red-500" />
+              <div className="p-2.5 rounded bg-red-950/30 border border-red-500/20 flex items-center gap-2 text-xs font-mono text-red-400 shrink-0">
+                <AlertCircle size={13} className="shrink-0 text-red-500" />
                 <span>
-                  {active.length} router{active.length > 1 ? 's' : ''} currently offline:{' '}
+                  {active.length} router{active.length > 1 ? 's' : ''} offline:{' '}
                   <span className="font-semibold text-white">{active.map(o => o.router_label).join(', ')}</span>
                 </span>
               </div>
             )}
 
             {/* Filter Toolbar */}
-            <div className="surface-card p-2 flex items-center gap-1.5 overflow-x-auto shrink-0">
-              <span className="text-[10px] font-mono text-zinc-500 uppercase px-1.5 hidden sm:inline">Filter:</span>
+            <div className="surface-card p-1.5 flex items-center gap-1.5 overflow-x-auto shrink-0">
+              <span className="text-[10px] font-mono text-zinc-500 uppercase px-1 hidden sm:inline">Filter:</span>
               <button
                 onClick={() => setFilterRouter('all')}
-                className={`btn-interactive px-2.5 py-1 rounded text-xs font-mono font-medium cursor-pointer ${
+                className={`btn-interactive px-2 py-0.5 rounded text-[11px] font-mono font-medium cursor-pointer ${
                   filterRouter === 'all'
                     ? 'bg-zinc-800 text-white shadow-xs'
                     : 'text-zinc-400 hover:text-zinc-200'
@@ -213,7 +217,7 @@ export default function LogsPage() {
                   <button
                     key={r.id}
                     onClick={() => setFilterRouter(r.id)}
-                    className={`btn-interactive px-2.5 py-1 rounded text-xs font-mono font-medium cursor-pointer ${
+                    className={`btn-interactive px-2 py-0.5 rounded text-[11px] font-mono font-medium cursor-pointer ${
                       filterRouter === r.id
                         ? 'bg-zinc-800 text-white shadow-xs'
                         : 'text-zinc-400 hover:text-zinc-200'
@@ -226,7 +230,7 @@ export default function LogsPage() {
             </div>
 
             {/* Logs List Table */}
-            <div className="surface-card overflow-hidden flex-1 min-h-[300px] flex flex-col">
+            <div className="surface-card overflow-hidden flex-1 min-h-[260px] flex flex-col">
               {filtered.length === 0 ? (
                 <div className="text-center py-16 px-4 my-auto">
                   <CheckCircle2 size={24} className="text-emerald-500 mx-auto mb-2 opacity-80" />
@@ -244,7 +248,7 @@ export default function LogsPage() {
                     return (
                       <div
                         key={`${outage.id || outage.router_id}-${i}`}
-                        className="p-3 sm:p-3.5 hover:bg-zinc-900/40 transition-colors flex items-start gap-3 group"
+                        className="p-2.5 sm:p-3 hover:bg-zinc-900/40 transition-colors flex items-start gap-2.5 group"
                       >
                         <div className="mt-1">
                           <span
@@ -255,7 +259,7 @@ export default function LogsPage() {
                         </div>
 
                         <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap mb-1.5">
+                          <div className="flex items-center gap-2 flex-wrap mb-1">
                             <span className="text-xs font-semibold text-white">
                               {outage.router_label}
                             </span>
@@ -278,14 +282,14 @@ export default function LogsPage() {
 
                           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono text-zinc-400">
                             <div>
-                              <span className="text-[10px] text-zinc-500 uppercase block">Started</span>
+                              <span className="text-[9.5px] text-zinc-500 uppercase block">Started</span>
                               <span className="text-zinc-300">
                                 {formatIST(outage.started_at, 'yyyy-MM-dd HH:mm:ss')}
                               </span>
                             </div>
                             {outage.ended_at && (
                               <div>
-                                <span className="text-[10px] text-zinc-500 uppercase block">Recovered</span>
+                                <span className="text-[9.5px] text-zinc-500 uppercase block">Recovered</span>
                                 <span className="text-zinc-300">
                                   {formatIST(outage.ended_at, 'yyyy-MM-dd HH:mm:ss')}
                                 </span>
@@ -302,6 +306,6 @@ export default function LogsPage() {
           </>
         )}
       </div>
-    </div>
+    </>
   );
 }

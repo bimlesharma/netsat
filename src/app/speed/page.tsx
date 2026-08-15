@@ -16,15 +16,14 @@ import {
   ArrowDown,
   ArrowUp,
   Activity,
-  Server,
-  Zap,
   CheckCircle2,
+  RefreshCw,
 } from 'lucide-react';
-import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { ChartSkeleton, StatCardSkeleton } from '@/components/ui/skeleton';
-import { formatIST, formatDistanceIST } from '@/lib/time';
+import { formatIST } from '@/lib/time';
+import { TopBarActions } from '@/lib/topbar-context';
 
 type SpeedResult = {
   id: string;
@@ -61,13 +60,13 @@ function CustomTooltip({
 }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="surface-card p-2.5 rounded-md border border-white/[0.12] text-xs shadow-xl min-w-[130px]">
-      <p className="text-zinc-400 font-mono text-[11px] mb-1.5 pb-1 border-b border-white/[0.06]">
+    <div className="surface-card p-2 rounded border border-white/[0.12] text-xs shadow-xl min-w-[120px]">
+      <p className="text-zinc-400 font-mono text-[10.5px] mb-1 pb-1 border-b border-white/[0.06]">
         {label} IST
       </p>
-      <div className="space-y-1">
+      <div className="space-y-0.5">
         {payload.map(p => (
-          <div key={p.name} className="flex items-center justify-between gap-3 text-[11px]">
+          <div key={p.name} className="flex items-center justify-between gap-3 text-[10.5px]">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: p.color }} />
               <span className="text-zinc-300">{p.name}:</span>
@@ -246,7 +245,6 @@ export default function SpeedPage() {
     }
   }
 
-  const latest = results[results.length - 1];
   const avgDown = results.length > 0 ? results.reduce((s, r) => s + r.download_mbps, 0) / results.length : 0;
   const avgUp = results.length > 0 ? results.reduce((s, r) => s + r.upload_mbps, 0) / results.length : 0;
   const avgPing = results.length > 0 ? results.reduce((s, r) => s + r.ping_ms, 0) / results.length : 0;
@@ -258,32 +256,37 @@ export default function SpeedPage() {
   }));
 
   return (
-    <div className="flex flex-col md:h-full md:min-h-0">
-      <PageHeader
-        title="Speed & Bandwidth"
-        subtitle="ISP throughput benchmarks & real-time telemetry"
-        icon={Gauge}
-        onRefresh={fetchResults}
-      >
-        <button
-          onClick={triggerSpeedTest}
-          disabled={running}
-          className="btn-interactive flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
-        >
-          <Gauge size={13} className={running ? 'animate-spin' : ''} />
-          <span>{running ? 'Testing…' : 'Run Test Now'}</span>
-        </button>
-      </PageHeader>
+    <>
+      {/* Declarative TopBar Portal */}
+      <TopBarActions>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={triggerSpeedTest}
+            disabled={running}
+            className="btn-interactive flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono font-semibold bg-white text-zinc-950 hover:bg-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <Gauge size={11} className={running ? 'animate-spin' : ''} />
+            <span>{running ? 'Testing…' : 'Run Test'}</span>
+          </button>
+          <button
+            onClick={fetchResults}
+            className="p-1 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
+            title="Refresh Speed Data"
+          >
+            <RefreshCw size={11} />
+          </button>
+        </div>
+      </TopBarActions>
 
-      <div className="flex-1 min-h-0 flex flex-col space-y-3 overflow-y-auto">
+      <div className="flex-1 min-h-0 flex flex-col space-y-2.5 overflow-y-auto">
         {/* Live Speed Test Active Card */}
         {running && (
-          <div className="surface-card p-4 animate-fade-in space-y-3">
+          <div className="surface-card p-3.5 animate-fade-in space-y-2.5 shrink-0">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="text-xs font-semibold text-white">Live Speed Test</span>
-                <span className="text-xs font-mono text-zinc-400">· {live.isp || 'UV Fiber'} ({live.serverName})</span>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span className="text-xs font-semibold text-white">Live Benchmark</span>
+                <span className="text-[11px] font-mono text-zinc-400">· {live.isp || 'UV Fiber'} ({live.serverName})</span>
               </div>
               <Badge variant="neutral">
                 {live.phase.toUpperCase()}
@@ -291,39 +294,39 @@ export default function SpeedPage() {
             </div>
 
             {/* Readouts Grid */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div className="p-2.5 rounded bg-zinc-900/60 border border-white/[0.04]">
-                <span className="text-[10px] font-mono text-zinc-500 uppercase block">Download</span>
-                <span className="text-xl font-bold font-mono text-white mt-0.5 block">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">Download</span>
+                <span className="text-lg font-bold font-mono text-white mt-0.5 block">
                   {live.liveDownloadMbps > 0 ? live.liveDownloadMbps.toFixed(1) : '—'}{' '}
-                  <span className="text-xs text-zinc-500 font-normal">Mbps</span>
+                  <span className="text-[10px] text-zinc-500 font-normal">Mbps</span>
                 </span>
               </div>
-              <div className="p-2.5 rounded bg-zinc-900/60 border border-white/[0.04]">
-                <span className="text-[10px] font-mono text-zinc-500 uppercase block">Upload</span>
-                <span className="text-xl font-bold font-mono text-white mt-0.5 block">
+              <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">Upload</span>
+                <span className="text-lg font-bold font-mono text-white mt-0.5 block">
                   {live.liveUploadMbps > 0 ? live.liveUploadMbps.toFixed(1) : '—'}{' '}
-                  <span className="text-xs text-zinc-500 font-normal">Mbps</span>
+                  <span className="text-[10px] text-zinc-500 font-normal">Mbps</span>
                 </span>
               </div>
-              <div className="p-2.5 rounded bg-zinc-900/60 border border-white/[0.04]">
-                <span className="text-[10px] font-mono text-zinc-500 uppercase block">Ping</span>
-                <span className="text-xl font-bold font-mono text-white mt-0.5 block">
+              <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">Ping</span>
+                <span className="text-lg font-bold font-mono text-white mt-0.5 block">
                   {live.livePingMs > 0 ? live.livePingMs.toFixed(1) : '—'}{' '}
-                  <span className="text-xs text-zinc-500 font-normal">ms</span>
+                  <span className="text-[10px] text-zinc-500 font-normal">ms</span>
                 </span>
               </div>
-              <div className="p-2.5 rounded bg-zinc-900/60 border border-white/[0.04]">
-                <span className="text-[10px] font-mono text-zinc-500 uppercase block">Jitter</span>
-                <span className="text-xl font-bold font-mono text-white mt-0.5 block">
+              <div className="p-2 rounded bg-zinc-900/60 border border-white/[0.04]">
+                <span className="text-[9.5px] font-mono text-zinc-500 uppercase block">Jitter</span>
+                <span className="text-lg font-bold font-mono text-white mt-0.5 block">
                   {live.liveJitterMs > 0 ? live.liveJitterMs.toFixed(1) : '—'}{' '}
-                  <span className="text-xs text-zinc-500 font-normal">ms</span>
+                  <span className="text-[10px] text-zinc-500 font-normal">ms</span>
                 </span>
               </div>
             </div>
 
             {/* Progress Bar */}
-            <div className="w-full bg-zinc-900 rounded-full h-1.5 overflow-hidden">
+            <div className="w-full bg-zinc-900 rounded-full h-1 overflow-hidden">
               <div
                 className="bg-white h-full transition-all duration-300 ease-out"
                 style={{ width: `${Math.min(100, Math.max(5, live.progress * 100))}%` }}
@@ -332,17 +335,17 @@ export default function SpeedPage() {
           </div>
         )}
 
-        {/* Success / Error Notification */}
+        {/* Success Notification */}
         {runMsg && (
-          <div className="p-2.5 rounded bg-zinc-900 border border-white/[0.08] flex items-center gap-2 text-xs font-mono text-zinc-200">
-            <CheckCircle2 size={13} className="text-emerald-500 shrink-0" />
+          <div className="p-2 rounded bg-zinc-900 border border-white/[0.08] flex items-center gap-2 text-xs font-mono text-zinc-200 shrink-0">
+            <CheckCircle2 size={12} className="text-emerald-500 shrink-0" />
             <span>{runMsg.text}</span>
           </div>
         )}
 
         {loading ? (
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <StatCardSkeleton />
               <StatCardSkeleton />
               <StatCardSkeleton />
@@ -352,7 +355,7 @@ export default function SpeedPage() {
         ) : (
           <>
             {/* KPI Summary */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 shrink-0">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 shrink-0">
               <StatCard
                 label={`Avg Download (${timeRange})`}
                 value={avgDown > 0 ? `${avgDown.toFixed(1)} Mbps` : '—'}
@@ -374,15 +377,15 @@ export default function SpeedPage() {
             </div>
 
             {/* Historical AreaChart */}
-            <div className="surface-card p-3.5 sm:p-4 flex flex-col min-h-[340px] md:min-h-0 md:flex-1 animate-fade-in">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3 shrink-0">
+            <div className="surface-card p-3 sm:p-3.5 flex flex-col min-h-[300px] md:min-h-0 md:flex-1 animate-fade-in">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2 shrink-0">
                 <div>
                   <h2 className="text-xs font-semibold text-zinc-200">Bandwidth History</h2>
-                  <p className="text-[11px] text-zinc-500 font-mono mt-0.5">Download & Upload throughput over time</p>
+                  <p className="text-[10.5px] text-zinc-500 font-mono mt-0.5">Download & Upload throughput over time</p>
                 </div>
 
                 {/* Time Range Selector */}
-                <div className="flex items-center gap-1 bg-zinc-900/80 border border-white/[0.08] p-0.5 rounded-md self-start sm:self-auto">
+                <div className="flex items-center gap-1 bg-zinc-900/80 border border-white/[0.08] p-0.5 rounded self-start sm:self-auto">
                   {(['24h', '7d', '30d'] as TimeRange[]).map(r => (
                     <button
                       key={r}
@@ -392,7 +395,7 @@ export default function SpeedPage() {
                           setTimeRange(r);
                         }
                       }}
-                      className={`btn-interactive px-2.5 py-1 rounded text-xs font-mono font-medium cursor-pointer ${
+                      className={`btn-interactive px-2 py-0.5 rounded text-[11px] font-mono font-medium cursor-pointer ${
                         timeRange === r
                           ? 'bg-zinc-800 text-white shadow-xs'
                           : 'text-zinc-400 hover:text-zinc-200'
@@ -411,7 +414,7 @@ export default function SpeedPage() {
               ) : (
                 <div className="w-full flex-1 min-h-0">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
+                    <AreaChart data={chartData} margin={{ top: 6, right: 6, left: -24, bottom: 0 }}>
                       <defs>
                         <linearGradient id="grad-down" x1="0" y1="0" x2="0" y2="1">
                           <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.2} />
@@ -425,12 +428,12 @@ export default function SpeedPage() {
                       <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.04)" vertical={false} />
                       <XAxis
                         dataKey="time"
-                        tick={{ fill: '#71717a', fontSize: 10, fontFamily: 'monospace' }}
+                        tick={{ fill: '#71717a', fontSize: 9.5, fontFamily: 'monospace' }}
                         axisLine={false}
                         tickLine={false}
                       />
                       <YAxis
-                        tick={{ fill: '#71717a', fontSize: 10, fontFamily: 'monospace' }}
+                        tick={{ fill: '#71717a', fontSize: 9.5, fontFamily: 'monospace' }}
                         axisLine={false}
                         tickLine={false}
                         tickFormatter={v => `${v}M`}
@@ -438,7 +441,7 @@ export default function SpeedPage() {
                       <Tooltip content={<CustomTooltip />} />
                       <Legend
                         formatter={v => (
-                          <span className="text-[11px] text-zinc-400 font-medium mr-3">{v}</span>
+                          <span className="text-[10.5px] text-zinc-400 font-medium mr-2.5">{v}</span>
                         )}
                       />
                       <Area
@@ -463,22 +466,21 @@ export default function SpeedPage() {
               )}
             </div>
 
-            {/* Test Log Table */}
             {results.length > 0 && (
               <div className="surface-card overflow-hidden shrink-0">
-                <div className="p-3 border-b border-white/[0.08] flex items-center justify-between">
-                  <span className="text-xs font-semibold text-zinc-300">
-                    Recent Benchmark Runs ({results.length})
+                <div className="p-2.5 border-b border-white/[0.08] flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-zinc-300 font-mono uppercase">
+                    Recent Runs ({results.length})
                   </span>
                 </div>
-                <div className="overflow-x-auto max-h-60 overflow-y-auto custom-scrollbar">
+                <div className="overflow-x-auto max-h-48 overflow-y-auto custom-scrollbar">
                   <table className="w-full text-left border-collapse min-w-[600px]">
                     <thead className="sticky top-0 bg-zinc-900/90 z-10 border-b border-white/[0.06]">
                       <tr>
                         {['Time (IST)', 'Download', 'Upload', 'Ping', 'Jitter', 'Server'].map(h => (
                           <th
                             key={h}
-                            className="px-3.5 py-2 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider font-mono"
+                            className="px-3 py-1.5 text-[9.5px] font-semibold text-zinc-400 uppercase tracking-wider font-mono"
                           >
                             {h}
                           </th>
@@ -486,20 +488,20 @@ export default function SpeedPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-white/[0.04]">
-                      {[...results].reverse().slice(0, 30).map(r => (
+                      {[...results].reverse().slice(0, 20).map(r => (
                         <tr key={r.id} className="hover:bg-zinc-900/40">
-                          <td className="px-3.5 py-2 text-xs text-zinc-400 font-mono">
+                          <td className="px-3 py-1.5 text-xs text-zinc-400 font-mono">
                             {formatIST(r.timestamp, 'MMM d, HH:mm')}
                           </td>
-                          <td className="px-3.5 py-2 text-xs font-mono font-medium text-blue-400">
+                          <td className="px-3 py-1.5 text-xs font-mono font-medium text-blue-400">
                             ↓ {r.download_mbps.toFixed(1)} Mbps
                           </td>
-                          <td className="px-3.5 py-2 text-xs font-mono font-medium text-purple-400">
+                          <td className="px-3 py-1.5 text-xs font-mono font-medium text-purple-400">
                             ↑ {r.upload_mbps.toFixed(1)} Mbps
                           </td>
-                          <td className="px-3.5 py-2 text-xs font-mono text-zinc-300">{r.ping_ms.toFixed(1)} ms</td>
-                          <td className="px-3.5 py-2 text-xs font-mono text-zinc-500">{r.jitter_ms.toFixed(1)} ms</td>
-                          <td className="px-3.5 py-2 text-xs text-zinc-400">{r.server_name}</td>
+                          <td className="px-3 py-1.5 text-xs font-mono text-zinc-300">{r.ping_ms.toFixed(1)} ms</td>
+                          <td className="px-3 py-1.5 text-xs font-mono text-zinc-500">{r.jitter_ms.toFixed(1)} ms</td>
+                          <td className="px-3 py-1.5 text-xs text-zinc-400">{r.server_name}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -510,6 +512,6 @@ export default function SpeedPage() {
           </>
         )}
       </div>
-    </div>
+    </>
   );
 }
