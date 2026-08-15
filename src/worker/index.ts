@@ -9,6 +9,7 @@ import * as http from 'http';
 import { clickhouse } from '../db/client';
 import { initDb } from '../db/init';
 import { getSetting } from '../lib/settings';
+import crypto from 'crypto';
 
 const execAsync = promisify(exec);
 
@@ -22,7 +23,7 @@ type RouterState = {
   outageId: string | null;
 };
 
-type RouterRecord = { id: string; ip: string; label: string };
+type RouterRecord = { id: string; ip: string; label: string; admin_user?: string; admin_pass?: string };
 
 // ─── Router cache (refreshed every 5 min to pick up label changes) ────────────
 
@@ -33,7 +34,7 @@ const ROUTER_CACHE_TTL_MS = 5 * 60 * 1000;
 async function getRouters(): Promise<RouterRecord[]> {
   if (cachedRouters && Date.now() - cachedRoutersAt < ROUTER_CACHE_TTL_MS) return cachedRouters;
   const res = await clickhouse.query({
-    query: 'SELECT id, ip, label FROM routers',
+    query: 'SELECT id, ip, label, admin_user, admin_pass FROM routers',
     format: 'JSONEachRow',
   });
   cachedRouters = await res.json<RouterRecord>();
@@ -324,34 +325,44 @@ async function runTendaDiscovery() {
     console.log('[tenda] Main router 192.168.0.1 not found in DB.');
     return;
   }
-  const user = (await getSetting('router_admin_user')) || 'admin';
-  const pass = (await getSetting('router_admin_pass')) || 'admin';
+  const user = main.admin_user || (await getSetting('router_admin_user')) || 'admin';
+  const pass = main.admin_pass || (await getSetting('router_admin_pass')) || 'admin';
   
   try {
     const base = `http://${main.ip}`;
+    
+    // Step 1: Get challenge token
+    const tokenRes = await fetch(`${base}/goform/getstok`, { signal: AbortSignal.timeout(5000) });
+    const tokenData = await tokenRes.json() as { random?: string };
+    const token = tokenData.random || '';
+
+    // Step 2: Compute hash: MD5( Base64(password) + token )
     const b64Pass = Buffer.from(pass).toString('base64');
+    const hash = crypto.createHash('md5').update(b64Pass + token).digest('hex');
+
+    // Step 3: Login
     const loginRes = await fetch(`${base}/login/Auth`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Mozilla/5.0' },
-      body: `password=${encodeURIComponent(b64Pass)}`,
+      body: `password=${encodeURIComponent(hash)}`,
       signal: AbortSignal.timeout(6000),
       redirect: 'manual',
     });
     const cookie = loginRes.headers.get('set-cookie') ?? '';
     console.log(`[tenda] Login status: ${loginRes.status}, Cookie: ${cookie}`);
     const sessionCookie = cookie.split(';')[0];
-    if (!sessionCookie) return;
+    if (!sessionCookie && loginRes.status !== 200) return;
     
     let clients: any[] = [];
-    for (const path of ['/goform/getQos?modules=localhost,onlineList', '/goform/DhcpList', '/goform/getDhcpList']) {
+    const timestamp = Date.now();
+    for (const path of [`/goform/getQos?random=${timestamp}&modules=localhost,onlineList,blackList,macFilter`, '/goform/DhcpList']) {
       try {
-        // Tenda router returns malformed HTTP headers (missing CR) which crashes Node's fetch.
-        // We use curl here as a resilient fallback.
-        const cmd = `curl -s -b "${sessionCookie}" "${base}${path}"`;
+        const cookieOpt = sessionCookie ? `-b "${sessionCookie}"` : '';
+        const cmd = `curl -s ${cookieOpt} "${base}${path}"`;
         const { stdout } = await execAsync(cmd, { timeout: 5000 });
-        if (stdout) {
+        if (stdout && !stdout.includes('login.html')) {
           const parsed = JSON.parse(stdout);
-          const list = parsed.onlineList ?? parsed.dhcpList ?? parsed.clientList ?? parsed.hostList ?? [];
+          const list = parsed.onlineList ?? parsed.dhcpList ?? parsed.clientList ?? [];
           if (list.length > 0) {
             clients = list;
             break;
@@ -390,8 +401,8 @@ async function runTendaDiscovery() {
 type ApClient = { mac: string; ip: string; ap_ip: string; ap_label: string };
 
 async function scrapeRouterClients(router: RouterRecord): Promise<ApClient[]> {
-  const user = (await getSetting('router_admin_user')) || 'admin';
-  const pass = (await getSetting('router_admin_pass')) || 'admin';
+  const user = router.admin_user || (await getSetting('router_admin_user')) || 'admin';
+  const pass = router.admin_pass || (await getSetting('router_admin_pass')) || 'admin';
 
   // Dispatch to firmware-specific scrapers based on known router IPs / labels
   const label = router.label.toLowerCase();
@@ -415,31 +426,38 @@ async function scrapeRouterClients(router: RouterRecord): Promise<ApClient[]> {
 async function scrapeTenda(router: RouterRecord, _user: string, pass: string): Promise<ApClient[]> {
   try {
     const base = `http://${router.ip}`;
-    // Step 1: POST password (Tenda sends it as plaintext in this firmware)
+    
+    const tokenRes = await fetch(`${base}/goform/getstok`, { signal: AbortSignal.timeout(5000) });
+    const tokenData = await tokenRes.json() as { random?: string };
+    const token = tokenData.random || '';
+
+    const b64Pass = Buffer.from(pass).toString('base64');
+    const hash = crypto.createHash('md5').update(b64Pass + token).digest('hex');
+
     const loginRes = await fetch(`${base}/login/Auth`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Mozilla/5.0' },
-      body: `password=${encodeURIComponent(pass)}`,
+      body: `password=${encodeURIComponent(hash)}`,
       signal: AbortSignal.timeout(6000),
       redirect: 'manual',
     });
+    
     const cookie = loginRes.headers.get('set-cookie') ?? '';
-    if (!cookie && loginRes.status !== 302) {
+    const sessionCookie = cookie.split(';')[0];
+    if (!sessionCookie && loginRes.status !== 200 && loginRes.status !== 302) {
       console.log(`[ap-scrape] Tenda ${router.ip}: login failed (${loginRes.status})`);
       return [];
     }
-    const sessionCookie = cookie.split(';')[0];
 
-    // Step 2: Fetch wireless client list
-    for (const path of ['/goform/WifiClientList', '/goform/getStationList', '/goform/getWifiAssocDevs']) {
+    const timestamp = Date.now();
+    for (const path of [`/goform/getQos?random=${timestamp}&modules=onlineList`, '/goform/WifiClientList']) {
       try {
-        const res = await fetch(`${base}${path}`, {
-          headers: { Cookie: sessionCookie, 'User-Agent': 'Mozilla/5.0' },
-          signal: AbortSignal.timeout(5000),
-        });
-        if (!res.ok) continue;
-        const text = await res.text();
-        const clients = tendaClients(text, router);
+        const cookieOpt = sessionCookie ? `-b "${sessionCookie}"` : '';
+        const cmd = `curl -s ${cookieOpt} "${base}${path}"`;
+        const { stdout } = await execAsync(cmd, { timeout: 5000 });
+        if (!stdout || stdout.includes('login.html')) continue;
+        
+        const clients = tendaClients(stdout, router);
         if (clients.length > 0) {
           console.log(`[ap-scrape] Tenda ${router.ip}: found ${clients.length} clients via ${path}`);
           return clients;
@@ -588,9 +606,13 @@ function tendaClients(text: string, router: RouterRecord): ApClient[] {
   try {
     const data = JSON.parse(text);
     const list: ApClient[] = [];
-    for (const client of (data?.clientList ?? data?.wifiClientList ?? [])) {
-      const mac = (client.mac ?? client.MAC ?? '').toLowerCase();
-      if (mac) list.push({ mac, ip: client.ip ?? '', ap_ip: router.ip, ap_label: router.label });
+    for (const client of (data?.onlineList ?? data?.clientList ?? data?.wifiClientList ?? [])) {
+      let mac = (client.qosListMac ?? client.mac ?? client.MAC ?? '').toLowerCase();
+      const ip = client.qosListIP ?? client.ip ?? '';
+      if (!mac && ip) {
+        mac = deviceIpToMac.get(ip) || '';
+      }
+      if (mac) list.push({ mac, ip, ap_ip: router.ip, ap_label: router.label });
     }
     return list;
   } catch { return []; }
@@ -663,11 +685,29 @@ async function runApScrape() {
       return;
     }
 
-    // Update devices table with AP association stored in label field
+    // Fetch all current device data to re-insert with updated label
+    const res = await clickhouse.query({
+      query: 'SELECT mac, ip, hostname, vendor, first_seen FROM devices FINAL',
+      format: 'JSONEachRow',
+    });
+    const deviceRows = await res.json<any>();
+    const deviceMap = new Map(deviceRows.map((r: any) => [r.mac, r]));
+
     for (const client of allClients) {
+      const existing = deviceMap.get(client.mac);
+      if (!existing) continue;
+      
       await clickhouse.command({
-        query: `ALTER TABLE devices UPDATE label = '${esc(client.ap_label)}'
-                WHERE mac = '${esc(client.mac)}'`,
+        query: `INSERT INTO devices (mac, ip, hostname, vendor, label, first_seen, last_seen)
+                VALUES (
+                  '${esc(client.mac)}',
+                  '${esc(existing.ip)}',
+                  '${esc(existing.hostname)}',
+                  '${esc(existing.vendor)}',
+                  '${esc(client.ap_label)}',
+                  '${existing.first_seen}',
+                  now()
+                )`,
       });
     }
 

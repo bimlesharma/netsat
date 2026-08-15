@@ -32,7 +32,7 @@ export default function SettingsPage() {
   // Routers State
   const [routers, setRouters] = useState<Router[]>([]);
   const [loadingRouters, setLoadingRouters] = useState(true);
-  const [newRouter, setNewRouter] = useState({ ip: '', label: '' });
+  const [newRouter, setNewRouter] = useState({ ip: '', label: '', admin_user: '', admin_pass: '' });
   const [addingRouter, setAddingRouter] = useState(false);
 
   useEffect(() => {
@@ -113,7 +113,7 @@ export default function SettingsPage() {
       });
       if (res.ok) {
         toast('Router added', 'success');
-        setNewRouter({ ip: '', label: '' });
+        setNewRouter({ ip: '', label: '', admin_user: '', admin_pass: '' });
         fetchRouters();
       } else {
         throw new Error('Failed to add router');
@@ -285,6 +285,19 @@ export default function SettingsPage() {
                   value={newRouter.ip}
                   onChange={(e) => setNewRouter({ ...newRouter, ip: e.target.value })}
                 />
+                <div className="grid grid-cols-2 gap-2">
+                  <Input 
+                    placeholder="Admin Username (Optional)" 
+                    value={newRouter.admin_user}
+                    onChange={(e) => setNewRouter({ ...newRouter, admin_user: e.target.value })}
+                  />
+                  <Input 
+                    type="password"
+                    placeholder="Admin Password (Optional)" 
+                    value={newRouter.admin_pass}
+                    onChange={(e) => setNewRouter({ ...newRouter, admin_pass: e.target.value })}
+                  />
+                </div>
                 <Button onClick={handleAddRouter} disabled={addingRouter} className="w-full flex items-center justify-center gap-2">
                   <Plus size={14} /> {addingRouter ? 'Adding...' : 'Add Router'}
                 </Button>

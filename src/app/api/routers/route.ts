@@ -13,6 +13,8 @@ export async function GET() {
             r.id,
             r.ip,
             r.label,
+            r.admin_user,
+            r.admin_pass,
             latest.success     AS is_online,
             latest.latency_ms  AS latency_ms,
             latest.last_ping   AS last_seen,
@@ -48,7 +50,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const { ip, label } = await req.json();
+    const { ip, label, admin_user = '', admin_pass = '' } = await req.json();
     if (!ip || !label) {
       return NextResponse.json({ error: 'IP and label are required' }, { status: 400 });
     }
@@ -56,9 +58,11 @@ export async function POST(req: Request) {
     // basic escape
     const safeIp = ip.replace(/'/g, "''");
     const safeLabel = label.replace(/'/g, "''");
+    const safeAdminUser = admin_user.replace(/'/g, "''");
+    const safeAdminPass = admin_pass.replace(/'/g, "''");
     
     await clickhouse.command({
-      query: `INSERT INTO routers (id, ip, label) VALUES (generateUUIDv4(), '${safeIp}', '${safeLabel}')`
+      query: `INSERT INTO routers (id, ip, label, admin_user, admin_pass) VALUES (generateUUIDv4(), '${safeIp}', '${safeLabel}', '${safeAdminUser}', '${safeAdminPass}')`
     });
     return NextResponse.json({ success: true });
   } catch (error) {

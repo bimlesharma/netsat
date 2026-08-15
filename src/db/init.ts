@@ -9,11 +9,21 @@ export async function initDb() {
         id UUID DEFAULT generateUUIDv4(),
         ip String,
         label String,
+        admin_user String DEFAULT '',
+        admin_pass String DEFAULT '',
         created_at DateTime DEFAULT now()
       ) ENGINE = MergeTree()
       ORDER BY id
     `,
   });
+
+  // Add credentials columns to existing routers table if not present
+  await clickhouse.command({
+    query: `ALTER TABLE routers ADD COLUMN IF NOT EXISTS admin_user String DEFAULT ''`,
+  }).catch(() => {});
+  await clickhouse.command({
+    query: `ALTER TABLE routers ADD COLUMN IF NOT EXISTS admin_pass String DEFAULT ''`,
+  }).catch(() => {});
 
   await clickhouse.command({
     query: `
