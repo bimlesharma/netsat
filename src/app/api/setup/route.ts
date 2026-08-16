@@ -44,8 +44,11 @@ export async function POST(req: Request) {
       admin_username: string;
       admin_password: string;
       subnet: string;
-      routers: Array<{ ip: string; label: string }>;
+      routers: Array<{ ip: string; label: string; ping_interval_sec?: number }>;
+      router_admin_user?: string;
+      router_admin_pass?: string;
       discord_webhook_url?: string;
+      speedtest_threshold_mbps?: string;
       adguard_username?: string;
       adguard_password?: string;
       timezone?: string;
@@ -56,7 +59,10 @@ export async function POST(req: Request) {
       admin_password,
       subnet,
       routers,
+      router_admin_user,
+      router_admin_pass,
       discord_webhook_url,
+      speedtest_threshold_mbps,
       adguard_username,
       adguard_password,
       timezone,
@@ -80,7 +86,10 @@ export async function POST(req: Request) {
       admin_username,
       admin_password_hash: passwordHash,
     };
+    if (router_admin_user) settingsToSave.router_admin_user = router_admin_user;
+    if (router_admin_pass) settingsToSave.router_admin_pass = router_admin_pass;
     if (discord_webhook_url) settingsToSave.discord_webhook_url = discord_webhook_url;
+    if (speedtest_threshold_mbps) settingsToSave.speedtest_threshold_mbps = speedtest_threshold_mbps;
     if (adguard_username) settingsToSave.adguard_username = adguard_username;
     if (adguard_password) settingsToSave.adguard_password = adguard_password;
     if (timezone) settingsToSave.timezone = timezone;
@@ -92,9 +101,9 @@ export async function POST(req: Request) {
       values: routers.map((r) => ({
         ip: r.ip,
         label: r.label,
-        admin_user: '',
-        admin_pass: '',
-        ping_interval_sec: 30
+        admin_user: router_admin_user ?? '',
+        admin_pass: router_admin_pass ?? '',
+        ping_interval_sec: r.ping_interval_sec ?? 30,
       })),
       format: 'JSONEachRow',
     });
@@ -105,4 +114,3 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Setup failed' }, { status: 500 });
   }
 }
-
