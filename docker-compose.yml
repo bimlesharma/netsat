@@ -84,6 +84,9 @@ services:
     image: adguard/adguardhome
     container_name: adguardhome
     restart: unless-stopped
+    user: "${UID:-1000}:${GID:-1000}"
+    cap_add:
+      - NET_BIND_SERVICE
     volumes:
       - ./adguard/workdir:/opt/adguardhome/work
       - ./adguard/confdir:/opt/adguardhome/conf
