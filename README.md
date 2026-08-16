@@ -2,70 +2,169 @@
 
 Netsat is a powerful, self-hosted home network monitoring and telemetry dashboard. It acts as the mission control for your home LAN, providing real-time uptime tracking, device discovery, scheduled bandwidth testing, and DNS traffic analytics via a sleek, modern UI.
 
-![Netsat Dashboard](https://github.com/user-attachments/assets/placeholder) <!-- Add a screenshot of the dashboard here -->
+---
+
+## ✨ Key Features
+
+- **Real-time Ping Monitor**: Continuously polls target routers and access points (ICMP) and graphs latency dynamically.
+- **Outage Detection**: Automatic tracking and logging of UP/DOWN state transitions with precise timestamps.
+- **Automated Device Discovery**: Combines ARP scanning and DHCP table scraping to automatically discover LAN devices and map network topology.
+- **Scheduled Speed Tests**: Integrated Ookla Speedtest CLI to track download, upload, and ping trends over time.
+- **DNS Traffic Analytics**: Deep integration with AdGuard Home to sync and filter DNS query logs securely.
+- **Discord Alerts**: Optional webhook integration for real-time notifications on network outages, speed drops, or new devices joining your network.
+- **Zero-Config Onboarding Wizard**: Guided first-run wizard that auto-detects your subnet and router settings with no manual config file editing required.
 
 ---
 
-## ✨ Features
+## 🏗️ Architecture & Tech Stack
 
-- **Real-time Ping Monitor**: Continuously polls your target routers and access points (ICMP) and graphs latency dynamically.
-- **Outage Detection**: Automatic tracking and logging of UP/DOWN transitions with exact timestamps.
-- **Automated Device Discovery**: Uses ARP scanning and DHCP table scraping to automatically discover devices on your LAN and map your topology.
-- **Scheduled Speed Tests**: Built-in Ookla Speedtest CLI integration to monitor download/upload trends over time.
-- **DNS Traffic Logs**: Deep integration with AdGuard Home to sync and filter DNS query logs securely.
-- **Discord Alerts**: Optional webhook integration to notify you instantly of network outages, severe speed drops, or unrecognized devices joining your network.
-- **Onboarding Wizard**: Frictionless UI-driven setup wizard that automatically discovers your subnet on the first run. No config file editing is required to add routers!
+Netsat is built with a high-performance stack tailored for rapid time-series data handling:
+
+```mermaid
+flowchart TB
+    subgraph External["External Services & Clients"]
+        Browser["User Browser"]
+        LAN["LAN Routers & Devices"]
+        Discord["Discord Webhook API"]
+        UpstreamDNS["Quad9 DoH Server"]
+        SpeedServers["Ookla Speedtest CDN"]
+    end
+
+    subgraph DockerNet["Netsat Docker Environment (netsat-network)"]
+        subgraph WebService["Web Service (Next.js 16)"]
+            Dashboard["Web UI / Dashboard (:31420)"]
+            APIRoutes["Next.js API Routes"]
+            Dashboard --- APIRoutes
+        end
+
+        subgraph WorkerService["Background Worker (Node.js)"]
+            CronJobs["Cron Scheduler"]
+            PingPoller["ICMP Ping Poller"]
+            NetScanner["ARP Scanner & DHCP Scraper"]
+            SpeedTester["Ookla Speedtest CLI"]
+            DnsSync["AdGuard DNS Sync Worker"]
+            AlertService["Discord Alert Service"]
+
+            CronJobs --> PingPoller
+            CronJobs --> NetScanner
+            CronJobs --> SpeedTester
+            CronJobs --> DnsSync
+            CronJobs --> AlertService
+        end
+
+        subgraph AdGuardService["AdGuard Home DNS"]
+            DnsEngine["DNS Server Engine (:53)"]
+            AdGuardAPI["AdGuard HTTP API (:80 / :31421)"]
+            AdGuardConf[("Config & Work Storage")]
+            DnsEngine --- AdGuardAPI
+            AdGuardAPI --- AdGuardConf
+        end
+
+        subgraph DBService["ClickHouse Database"]
+            CHServer["ClickHouse Server (:8123)"]
+            CHVolume[("clickhouse-data Volume")]
+            CHServer --- CHVolume
+        end
+    end
+
+    %% External Interactions
+    Browser -->|"HTTP (:31420)"| Dashboard
+    Browser -->|"HTTP (:31421)"| AdGuardAPI
+    LAN -->|"DNS Queries (:53 UDP/TCP)"| DnsEngine
+    DnsEngine -->|"Encrypted DoH (:443)"| UpstreamDNS
+    SpeedTester -->|"Bandwidth Test"| SpeedServers
+    AlertService -->|"Alert Notifications"| Discord
+    PingPoller -->|"ICMP Ping"| LAN
+    NetScanner -->|"ARP Scan"| LAN
+
+    %% Internal Communications
+    APIRoutes -->|"SQL Queries"| CHServer
+    APIRoutes -->|"Status & Stats"| AdGuardAPI
+    PingPoller -->|"Insert Telemetry"| CHServer
+    NetScanner -->|"Insert Devices"| CHServer
+    SpeedTester -->|"Insert Speed Records"| CHServer
+    DnsSync -->|"Fetch Query Logs"| AdGuardAPI
+    DnsSync -->|"Insert DNS Logs"| CHServer
+    AlertService -->|"Read Thresholds & State"| CHServer
+```
+
+- **Frontend & APIs**: Next.js 16 (App Router), React 19, Tailwind CSS v4, and Recharts.
+- **Database**: ClickHouse — optimized for high-throughput time-series telemetry and analytical queries.
+- **Background Worker**: Standalone Node.js process executing scheduled jobs (pings, speedtests, ARP scans) inside the internal Docker network.
+- **Core Networking Tools**: Integrations with `arp-scan`, `ping`, and the Ookla `speedtest` CLI.
+- **DNS & Ad Blocking**: Embedded AdGuard Home instance with Quad9 DoH upstream resolution.
 
 ---
 
-## 🏗️ Architecture
+## 🚀 Quick Start (Production)
 
-Netsat is built with a modern, high-performance stack tailored for rapid time-series data handling:
-
-- **Frontend/Backend APIs**: Next.js 16 (App Router), React 19, Tailwind CSS v4, and Recharts.
-- **Database**: ClickHouse — optimized heavily for time-series telemetry and lightning-fast analytical queries.
-- **Background Worker**: A standalone Node.js process that handles asynchronous cron jobs (pings, speedtests, ARP scans) inside the internal Docker bridge network.
-- **Core Networking Tools**: Native integrations with `arp-scan`, `ping`, and the Ookla `speedtest` CLI.
-
----
-
-## 🚀 Getting Started
-
-One command. Zero config files.
+Deploy Netsat with a single command:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/bimlesharma/netsat/main/docker-compose.prod.yml -o docker-compose.yml
 docker compose up -d
 ```
 
-Then open **[http://localhost:31420](http://localhost:31420)** in your web browser — the setup wizard will guide you through everything.
+Once running, open **[http://localhost:31420](http://localhost:31420)** in your web browser. The setup wizard will guide you through the initial configuration.
 
-> **Don't have `curl`?** Just create a `docker-compose.yml` manually — see the full file below.
+---
 
-### Prerequisites
+## 🔌 Port Mapping & Service Endpoints
 
-- **Docker** and **Docker Compose** installed on the machine you want to monitor.
-- Ports required on the host:
-  - **`31420`**: Netsat Web Dashboard
-  - **`31421`**: AdGuard Home Control Panel (optional/direct access)
-  - **`53` (TCP/UDP)**: AdGuard DNS Server (required for DNS blocking & query analytics)
-- The machine should be connected to your home/office network (wired or Wi-Fi).
+| Port | Protocol | Service | Description | Default Credentials |
+|:---|:---|:---|:---|:---|
+| **`31420`** | TCP | **Netsat Dashboard** | Web UI & Setup Wizard | Configured in Setup Wizard |
+| **`31421`** | TCP | **AdGuard Home UI** | AdGuard Control Panel | `admin` / `admin1089` |
+| **`53`** | TCP / UDP | **AdGuard DNS** | DNS & Ad-Blocking Server | — |
 
-### What happens automatically
+---
 
-| What | How |
-|------|-----|
-| **Zero `.env` file needed** | All settings, passwords, and targets are saved & synced in ClickHouse |
-| **Your device's LAN IP** | Detected automatically during the setup wizard — zero manual config |
-| **AdGuard Home DNS** | Pre-configured with Quad9 DoH upstream and ad-blocking lists |
-| **Device discovery** | ARP scanning + DHCP scraping every 2 minutes |
-| **Speed tests** | Scheduled every 2 hours via Ookla Speedtest CLI |
-| **DNS analytics** | Synced every minute from AdGuard into ClickHouse |
+## 📋 Prerequisites
 
-### Full `docker-compose.yml` (if you prefer manual setup)
+- **Docker Engine** (v24.0+) & **Docker Compose** (v2.20+).
+- Connected to your local network (LAN / Wi-Fi).
+- Ports **53** (TCP/UDP), **31420** (TCP), and **31421** (TCP) free on the host.
+
+### ⚠️ Resolving Port 53 Conflicts (Ubuntu / Debian `systemd-resolved`)
+
+If port 53 is already in use by Ubuntu's `systemd-resolved` stub listener, disable the stub listener so AdGuard can bind to port 53:
+
+```bash
+# 1. Disable the systemd-resolved DNS stub listener
+sudo mkdir -p /etc/systemd/resolved.conf.d/
+echo -e "[Resolve]\nDNSStubListener=no" | sudo tee /etc/systemd/resolved.conf.d/disable-stub.conf
+
+# 2. Link /etc/resolv.conf to the resolved upstream configuration
+sudo ln -sf /run/systemd/resolve/resolv.conf /etc/resolv.conf
+
+# 3. Restart systemd-resolved
+sudo systemctl restart systemd-resolved
+```
+
+---
+
+## 📦 Production `docker-compose.yml`
+
+If you prefer to configure the production compose file manually:
 
 ```yaml
 services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    restart: unless-stopped
+    environment:
+      - CLICKHOUSE_USER=netsat
+      - CLICKHOUSE_PASSWORD=netsat123
+      - CLICKHOUSE_DB=default
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    networks:
+      - netsat-network
+
   web:
     image: bimlesharma/netsat:latest
     ports:
@@ -102,22 +201,6 @@ services:
     networks:
       - netsat-network
 
-  clickhouse:
-    image: clickhouse/clickhouse-server:latest
-    restart: unless-stopped
-    environment:
-      - CLICKHOUSE_USER=netsat
-      - CLICKHOUSE_PASSWORD=netsat123
-      - CLICKHOUSE_DB=default
-    volumes:
-      - clickhouse-data:/var/lib/clickhouse
-    ulimits:
-      nofile:
-        soft: 262144
-        hard: 262144
-    networks:
-      - netsat-network
-
   adguardhome:
     image: bimlesharma/netsat-adguard:latest
     container_name: adguardhome
@@ -142,67 +225,58 @@ networks:
     driver: bridge
 ```
 
-### Setup Wizard
-
-On first launch you'll be redirected to the **Setup Wizard** automatically. It will:
-- Let you create an admin username and password
-- Detect your network subnet (e.g. `192.168.0`)
-- Add your router(s) to monitor
-- Link with AdGuard Home and Discord alerts
-
-Once finished, monitoring starts immediately!
-
 ---
 
-## 🛡️ AdGuard Home DNS & Router Setup
+## 🛡️ Router & DNS Configuration
 
-Netsat comes bundled with **AdGuard Home** for network-wide ad blocking, malware protection, and real-time DNS analytics.
+To route network traffic through Netsat's ad-blocking DNS:
 
-### 1. Dashboards
-- **Netsat Dashboard**: [http://localhost:31420](http://localhost:31420) — Unified network & DNS telemetry
-- **AdGuard Home Control Panel**: [http://localhost:31421](http://localhost:31421) — Direct AdGuard management (Default user: `admin`, password: `admin1089` or set in Settings)
-
-### 2. Pointing Your Router to Netsat DNS
-For your whole network to use Netsat's ad-blocking DNS:
-1. Log in to your router's admin interface (e.g. `192.168.0.1`).
-2. Go to **LAN / DHCP Server Settings**.
-3. Set **Primary DNS Server** to your Netsat host machine's LAN IP (e.g. `192.168.0.112`).
-4. (Optional) Set **Secondary DNS Server** to `1.1.1.1` or leave blank.
+1. Open your router's admin interface (e.g. `http://192.168.0.1` or `http://192.168.1.1`).
+2. Navigate to **LAN / DHCP Server Settings**.
+3. Set **Primary DNS Server** to your Netsat host machine's LAN IP (detected during the setup wizard).
+4. *(Optional)* Set **Secondary DNS Server** to `1.1.1.1` or leave it empty.
 5. Save settings and reconnect your devices (or reboot the router).
 
-> **⚠️ Port 53 Requirement:** For the DNS server to function, port `53` (TCP/UDP) MUST be available on your host machine. If you are running `systemd-resolved`, disable DNS stub listener or bind to specific interfaces.
+---
+
+## 🛠️ Configuration & Persistence
+
+All configuration data (credentials, monitored router targets, speed thresholds, Discord webhook URLs, and AdGuard credentials) is stored persistently in **ClickHouse**.
+
+No `.env` file management is required. Settings can be updated dynamically anytime via the **Web UI Settings Panel** (`/settings`).
 
 ---
 
-## 🛠️ Configuration & Database Persistence
+## 👨‍💻 Local Development & Testing
 
-Netsat is completely **state-synced and persistent in ClickHouse**. You do not need to create, manage, or edit any `.env` files.
+The repository contains a containerized development environment with live hot-reloading.
 
-All configuration (admin credentials, monitored routers, AP assignments, subnet size, speed thresholds, Discord webhook URLs, AdGuard credentials) is dynamically updated and persisted in real time through the **Web UI Settings Panel** (`/settings`).
+### 1. Start Development Stack
 
----
-
-## 👨‍💻 Development & Testing
-
-If you want to contribute or modify the codebase, the entire development environment is containerized. The `docker-compose.yml` file in this repository is designed specifically for development—it mounts your local source code into the containers and runs `npm run dev` with hot-reloading.
-
-### Start the Development Environment
 ```bash
+# Clone the repository
+git clone https://github.com/bimlesharma/netsat.git
+cd netsat
+
+# Start all services with hot reload
 docker compose up -d
 ```
-Your changes to the Next.js frontend or backend APIs will hot-reload automatically at `http://localhost:31420`.
 
-### Running Automated Tests
-Netsat uses **Playwright** for End-to-End testing. Since the database is on an internal Docker network, you must execute the database truncation command from *inside* a container.
+- Web Dashboard: **[http://localhost:31420](http://localhost:31420)** (auto-reloads on source edits)
+- AdGuard UI: **[http://localhost:31421](http://localhost:31421)**
+
+> **Note on Permissions**: The development `docker-compose.yml` runs AdGuard Home under `user: "${UID:-1000}:${GID:-1000}"` with `CAP_NET_BIND_SERVICE`, ensuring bind-mounted configuration files remain owned by your host user for seamless Git operations.
+
+### 2. Run End-to-End Tests (Playwright)
 
 ```bash
-# Clear the test database (run from inside the web container)
+# Clear the routers table for clean test execution
 docker compose exec web curl -X POST -u netsat:netsat123 "http://clickhouse:8123/" -d 'TRUNCATE TABLE routers'
 
-# Run the test suite on your host machine
+# Run Playwright test suite
 npx playwright test
 
-# Or run with a visible browser
+# Run tests with a visible browser UI
 npx playwright test --headed
 ```
 
@@ -210,4 +284,4 @@ npx playwright test --headed
 
 ## 📝 License
 
-This project is licensed under the MIT License.
+This project is licensed under the [MIT License](LICENSE).
