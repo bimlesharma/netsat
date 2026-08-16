@@ -660,16 +660,17 @@ function StepIntegrations({
         </IntegrationCard>
 
         {/* AdGuard Home */}
-        <IntegrationCard icon={ShieldCheck} title="AdGuard Home" desc="Sync DNS query logs into Netsat — must be reachable at port 3000">
+        <IntegrationCard icon={ShieldCheck} title="AdGuard Home DNS" desc="Pre-configured bundled DNS ad-blocker & query analytics (Web UI on port 31421, default credentials: admin / admin1089)">
           <div className="grid grid-cols-2 gap-2">
-            <Field label="Username" optional>
+            <Field label="Username" optional hint="Leave blank to use default 'admin'">
               <TextInput value={form.adguard_username} onChange={(v) => setForm((f) => ({ ...f, adguard_username: v }))} placeholder="admin" />
             </Field>
-            <Field label="Password" optional>
-              <TextInput type="password" value={form.adguard_password} onChange={(v) => setForm((f) => ({ ...f, adguard_password: v }))} placeholder="••••••••" />
+            <Field label="Password" optional hint="Leave blank to use default 'admin1089'">
+              <TextInput type="password" value={form.adguard_password} onChange={(v) => setForm((f) => ({ ...f, adguard_password: v }))} placeholder="admin1089" />
             </Field>
           </div>
         </IntegrationCard>
+
       </div>
 
       <div className="flex justify-between pt-1">

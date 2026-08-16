@@ -10,6 +10,7 @@ import {
   Activity, Globe, Lock, ChevronRight, Radio,
   Network, Pencil, Check, X as IconX, Clock, TrendingUp,
   Cpu, WifiOff, Wifi as WifiIcon, ArrowDown as ArrowDownIcon,
+  ExternalLink, Copy, CheckCircle2, AlertCircle,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -284,16 +285,35 @@ export default function SettingsPage() {
   });
   const [loadingSettings, setLoadingSettings] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [adguardStatus, setAdguardStatus] = useState<any>(null);
+  const [checkingAdguard, setCheckingAdguard] = useState(false);
 
   const [routers, setRouters] = useState<Router[]>([]);
   const [loadingRouters, setLoadingRouters] = useState(true);
   const [newRouter, setNewRouter] = useState({ ip: '', label: '', ping_interval_sec: '30' });
   const [addingRouter, setAddingRouter] = useState(false);
 
+  const fetchAdguardStatus = async () => {
+    setCheckingAdguard(true);
+    try {
+      const res = await fetch('/api/adguard/status');
+      if (res.ok) {
+        const data = await res.json();
+        setAdguardStatus(data);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setCheckingAdguard(false);
+    }
+  };
+
   useEffect(() => {
     fetchSettings();
     fetchRouters();
+    fetchAdguardStatus();
   }, []);
+
 
   const fetchSettings = async () => {
     try {
@@ -500,22 +520,82 @@ export default function SettingsPage() {
           {/* ADGUARD */}
           {activeTab === 'adguard' && (
             <Card className="p-5 flex flex-col gap-5">
-              <SectionHeader icon={ShieldCheck} title="AdGuard Home" subtitle="Credentials to authenticate DNS log sync from your local AdGuard Home instance." />
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <SectionHeader
+                  icon={ShieldCheck}
+                  title="AdGuard Home Integration"
+                  subtitle="Manage network-wide DNS filtering, ad blocking, and query telemetry."
+                />
+                {adguardStatus && (
+                  <div className="flex items-center gap-2">
+                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono border ${
+                      adguardStatus.isOnline
+                        ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                        : 'bg-red-500/10 text-red-400 border-red-500/20'
+                    }`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${adguardStatus.isOnline ? 'bg-emerald-500' : 'bg-red-500'}`} />
+                      {adguardStatus.isOnline ? `AdGuard Online (${adguardStatus.version})` : 'AdGuard Offline'}
+                    </span>
+                    <a
+                      href={adguardStatus.adguardUrl || 'http://localhost:31421'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-interactive inline-flex items-center gap-1 px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-medium border border-white/[0.08] transition-colors"
+                    >
+                      <span>Open AdGuard Panel</span>
+                      <ExternalLink size={12} />
+                    </a>
+                  </div>
+                )}
+              </div>
+
+              {/* Router DNS Quick Setup Guide */}
+              <div className="p-3.5 rounded-lg bg-zinc-900/80 border border-white/[0.08] space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-zinc-200">How to point your router to Netsat DNS</span>
+                  <span className="text-[10px] font-mono text-zinc-500">Port 53 (TCP/UDP)</span>
+                </div>
+                <p className="text-xs text-zinc-400 leading-relaxed">
+                  To filter ads and track queries across your entire network, set your router’s Primary DHCP DNS to your Netsat host machine:
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-mono text-zinc-500">Primary DNS:</span>
+                  <div className="flex items-center gap-1.5 bg-zinc-800/80 border border-white/[0.1] px-2.5 py-1 rounded font-mono text-xs text-emerald-400 font-semibold">
+                    <span>{adguardStatus?.dnsHostIp || '192.168.0.112'}</span>
+                    <button
+                      onClick={() => {
+                        navigator.clipboard.writeText(adguardStatus?.dnsHostIp || '192.168.0.112');
+                        toast('Copied DNS IP to clipboard', 'success');
+                      }}
+                      className="p-0.5 text-zinc-400 hover:text-white transition-colors cursor-pointer"
+                      title="Copy IP"
+                    >
+                      <Copy size={12} />
+                    </button>
+                  </div>
+                  <span className="text-[11px] text-zinc-500">→ Set this inside your router’s DHCP Server settings.</span>
+                </div>
+              </div>
+
               {loadingSettings ? <div className="text-xs text-zinc-500 py-4">Loading…</div> : (
                 <>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <Field label="Username">
-                      <Input placeholder="admin" value={settings.adguard_username}
-                        onChange={e => setSettings({ ...settings, adguard_username: e.target.value })} />
-                    </Field>
-                    <Field label="Password">
-                      <Input type="password" placeholder="password" value={settings.adguard_password}
-                        onChange={e => setSettings({ ...settings, adguard_password: e.target.value })} />
-                    </Field>
+                  <div className="space-y-2">
+                    <div className="text-xs font-medium text-zinc-300">API Sync Authentication</div>
+                    <p className="text-[11px] text-zinc-500">
+                      Credentials used by Netsat worker to sync DNS query logs into ClickHouse. (Default: <code className="text-zinc-400">admin</code> / <code className="text-zinc-400">admin1089</code>)
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                      <Field label="Username">
+                        <Input placeholder="admin" value={settings.adguard_username}
+                          onChange={e => setSettings({ ...settings, adguard_username: e.target.value })} />
+                      </Field>
+                      <Field label="Password">
+                        <Input type="password" placeholder="admin1089" value={settings.adguard_password}
+                          onChange={e => setSettings({ ...settings, adguard_password: e.target.value })} />
+                      </Field>
+                    </div>
                   </div>
-                  <InfoBanner color="blue" icon={Network}>
-                    AdGuard must be reachable at 192.168.0.1:3000 from the worker container. Log sync and blocklist refresh run every minute.
-                  </InfoBanner>
+
                   <SaveBar />
                 </>
               )}

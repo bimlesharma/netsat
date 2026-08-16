@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { format } from 'date-fns';
-import { X, Copy, RefreshCw } from 'lucide-react';
+import { X, Copy, RefreshCw, ExternalLink, ShieldCheck } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
 import { useTopBar, TopBarActions } from '@/lib/topbar-context';
 
@@ -38,6 +38,7 @@ function useDebounce<T>(value: T, delay: number): T {
 export default function TrafficPage() {
   const [logs, setLogs] = useState<DnsLog[]>([]);
   const [devices, setDevices] = useState<Device[]>([]);
+  const [adguardStatus, setAdguardStatus] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   
   const { searchQuery } = useTopBar();
@@ -58,6 +59,11 @@ export default function TrafficPage() {
         if (Array.isArray(d)) setDevices(d);
       })
       .catch(console.error);
+
+    fetch('/api/adguard/status')
+      .then(r => r.json())
+      .then(d => setAdguardStatus(d))
+      .catch(() => {});
   }, []);
 
   const fetchLogs = useCallback(async () => {
@@ -131,6 +137,20 @@ export default function TrafficPage() {
             <option value="500">500</option>
           </select>
 
+          {adguardStatus && (
+            <a
+              href={adguardStatus.adguardUrl || 'http://localhost:31421'}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-interactive hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono bg-zinc-900 border border-white/[0.08] hover:border-white/20 text-zinc-300 hover:text-white transition-colors"
+              title="Open AdGuard Home Dashboard"
+            >
+              <ShieldCheck size={11} className="text-emerald-400" />
+              <span>AdGuard</span>
+              <ExternalLink size={9} className="text-zinc-500" />
+            </a>
+          )}
+
           <button
             onClick={fetchLogs}
             className="p-1 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white cursor-pointer"
@@ -140,6 +160,7 @@ export default function TrafficPage() {
           </button>
         </div>
       </TopBarActions>
+
 
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {/* Continuous Single-Frame DNS Stream Table */}

@@ -13,7 +13,7 @@ http:
   session_ttl: 30d
 users:
   - name: admin
-    password: $2b$12$IsdwQIzI0CcQs2KgNPjaYuMdl3jmdbEGGEOVMtRRbRcw4VvJBvOOa
+    password: $2b$10$kolf5Sbk5eLvHsvq57DJU.ayjqC8OSw80WV3P02tLspjP0RIVythO
 auth_attempts: 5
 block_auth_min: 15
 http_proxy: ""

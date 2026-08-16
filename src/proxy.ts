@@ -37,10 +37,14 @@ export function proxy(request: NextRequest) {
   // Check for a valid session cookie
   const session = request.cookies.get(SESSION_COOKIE);
   if (!session?.value) {
+    if (pathname.startsWith('/api/')) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('from', pathname);
     return NextResponse.redirect(loginUrl);
   }
+
 
   return response;
 }

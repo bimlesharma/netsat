@@ -45,17 +45,21 @@ Then open **[http://localhost:31420](http://localhost:31420)** — the setup wiz
 ### Prerequisites
 
 - **Docker** and **Docker Compose** installed on the machine you want to monitor.
-- Port `31420` open for the dashboard. Port `53` open if you want AdGuard DNS.
+- Ports required on the host:
+  - **`31420`**: Netsat Web Dashboard
+  - **`31421`**: AdGuard Home Control Panel (optional/direct access)
+  - **`53` (TCP/UDP)**: AdGuard DNS Server (required for DNS blocking & query analytics)
 - The machine should be connected to your home/office network (wired or Wi-Fi).
 
 ### What happens automatically
 
 | What | How |
 |------|-----|
-| Your device's LAN IP | Detected automatically during the setup wizard — no config needed |
-| Device discovery | ARP scanning + DHCP scraping every 2 minutes |
-| Speed tests | Scheduled every 2 hours via Ookla Speedtest CLI |
-| DNS logs | Synced from AdGuard Home if configured |
+| **Your device's LAN IP** | Detected automatically during the setup wizard — zero manual config |
+| **AdGuard Home DNS** | Pre-configured with Quad9 DoH upstream and ad-blocking lists |
+| **Device discovery** | ARP scanning + DHCP scraping every 2 minutes |
+| **Speed tests** | Scheduled every 2 hours via Ookla Speedtest CLI |
+| **DNS analytics** | Synced every minute from AdGuard into ClickHouse |
 
 ### Full `docker-compose.yml` (if you prefer manual setup)
 
@@ -91,7 +95,7 @@ services:
     user: root
     cap_add:
       - NET_RAW
-    command: sh -c "sh /app/scripts/detect-host-ip.sh && node dist/worker/index.js"
+    command: node dist/worker/index.js
     networks:
       - netsat-network
 
@@ -121,6 +125,7 @@ services:
     ports:
       - "53:53/tcp"
       - "53:53/udp"
+      - "31421:80"
     networks:
       - netsat-network
 
@@ -140,19 +145,29 @@ On first launch you'll be redirected to the **Setup Wizard** automatically. It w
 - Let you create an admin username and password
 - Detect your network subnet (e.g. `192.168.0`)
 - Add your router(s) to monitor
-- Configure optional integrations (Discord alerts, AdGuard)
+- Link with AdGuard Home and Discord alerts
 
-Once finished, monitoring starts immediately.
+Once finished, monitoring starts immediately!
 
 ---
 
-## 🛡️ AdGuard Home Integration
+## 🛡️ AdGuard Home DNS & Router Setup
 
-Netsat includes AdGuard Home bundled in its `docker-compose.yml` to provide DNS traffic analytics and query logs.
+Netsat comes bundled with **AdGuard Home** for network-wide ad blocking, malware protection, and real-time DNS analytics.
 
-**⚠️ CRITICAL REQUIREMENT:** For the DNS server to function, port `53` (TCP/UDP) MUST be available on your host machine. If you are already running another DNS service (like `systemd-resolved` or `dnsmasq`) bound to `0.0.0.0:53`, the container will fail to start.
+### 1. Dashboards
+- **Netsat Dashboard**: [http://localhost:31420](http://localhost:31420) — Unified network & DNS telemetry
+- **AdGuard Home Control Panel**: [http://localhost:31421](http://localhost:31421) — Direct AdGuard management (Default user: `admin`, password: `admin1089` or set in Settings)
 
-Netsat uses an internal Docker bridge network for enhanced security and minimal host exposure. If you already use your own standalone AdGuard Home instance elsewhere, you can link it by providing the correct `ADGUARD_URL` in the environment variables and configuring it via the Settings UI.
+### 2. Pointing Your Router to Netsat DNS
+For your whole network to use Netsat's ad-blocking DNS:
+1. Log in to your router's admin interface (e.g. `192.168.0.1`).
+2. Go to **LAN / DHCP Server Settings**.
+3. Set **Primary DNS Server** to your Netsat host machine's LAN IP (e.g. `192.168.0.112`).
+4. (Optional) Set **Secondary DNS Server** to `1.1.1.1` or leave blank.
+5. Save settings and reconnect your devices (or reboot the router).
+
+> **⚠️ Port 53 Requirement:** For the DNS server to function, port `53` (TCP/UDP) MUST be available on your host machine. If you are running `systemd-resolved`, disable DNS stub listener or bind to specific interfaces.
 
 ---
 
