@@ -31,14 +31,14 @@ Netsat is built with a modern, high-performance stack tailored for rapid time-se
 
 ## 🚀 Getting Started
 
-Two commands. That's it.
+One command. Zero config files.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bimlesharma/netsat/main/docker-compose.prod.yml -o docker-compose.yml && touch .env
+curl -fsSL https://raw.githubusercontent.com/bimlesharma/netsat/main/docker-compose.prod.yml -o docker-compose.yml
 docker compose up -d
 ```
 
-Then open **[http://localhost:31420](http://localhost:31420)** — the setup wizard will guide you through everything.
+Then open **[http://localhost:31420](http://localhost:31420)** in your web browser — the setup wizard will guide you through everything.
 
 > **Don't have `curl`?** Just create a `docker-compose.yml` manually — see the full file below.
 
@@ -55,6 +55,7 @@ Then open **[http://localhost:31420](http://localhost:31420)** — the setup wiz
 
 | What | How |
 |------|-----|
+| **Zero `.env` file needed** | All settings, passwords, and targets are saved & synced in ClickHouse |
 | **Your device's LAN IP** | Detected automatically during the setup wizard — zero manual config |
 | **AdGuard Home DNS** | Pre-configured with Quad9 DoH upstream and ad-blocking lists |
 | **Device discovery** | ARP scanning + DHCP scraping every 2 minutes |
@@ -69,11 +70,12 @@ services:
     image: bimlesharma/netsat:latest
     ports:
       - "31420:3000"
-    env_file:
-      - .env
     environment:
       - NODE_ENV=production
       - CLICKHOUSE_HOST=http://clickhouse:8123
+      - CLICKHOUSE_USER=netsat
+      - CLICKHOUSE_PASSWORD=netsat123
+      - CLICKHOUSE_DB=default
     depends_on:
       - clickhouse
     restart: unless-stopped
@@ -82,11 +84,12 @@ services:
 
   worker:
     image: bimlesharma/netsat:latest
-    env_file:
-      - .env
     environment:
       - NODE_ENV=production
       - CLICKHOUSE_HOST=http://clickhouse:8123
+      - CLICKHOUSE_USER=netsat
+      - CLICKHOUSE_PASSWORD=netsat123
+      - CLICKHOUSE_DB=default
       - ADGUARD_URL=http://adguardhome:80
       - NODE_TLS_REJECT_UNAUTHORIZED=0
     depends_on:
@@ -103,9 +106,9 @@ services:
     image: clickhouse/clickhouse-server:latest
     restart: unless-stopped
     environment:
-      - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
-      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
-      - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
+      - CLICKHOUSE_USER=netsat
+      - CLICKHOUSE_PASSWORD=netsat123
+      - CLICKHOUSE_DB=default
     volumes:
       - clickhouse-data:/var/lib/clickhouse
     ulimits:
@@ -171,17 +174,11 @@ For your whole network to use Netsat's ad-blocking DNS:
 
 ---
 
-## 🛠️ Configuration & Environment Variables
+## 🛠️ Configuration & Database Persistence
 
-While almost all configuration happens dynamically inside the Web UI Settings panel, a few core backend parameters remain in `.env`:
+Netsat is completely **state-synced and persistent in ClickHouse**. You do not need to create, manage, or edit any `.env` files.
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `CLICKHOUSE_HOST` | `http://clickhouse:8123` | Internal Docker hostname for the database. |
-| `CLICKHOUSE_USER` | `netsat` | Database user. |
-| `CLICKHOUSE_PASSWORD`| `netsat123` | Database password. |
-| `ADGUARD_URL` | `http://adguardhome:80` | Internal URL for AdGuard Home API access. |
-| `TZ` | *(System Local)* | Optional timezone override for logs (e.g., `America/New_York`). |
+All configuration (admin credentials, monitored routers, AP assignments, subnet size, speed thresholds, Discord webhook URLs, AdGuard credentials) is dynamically updated and persisted in real time through the **Web UI Settings Panel** (`/settings`).
 
 ---
 

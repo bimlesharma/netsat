@@ -21,7 +21,7 @@ let lastFetchTime = 0;
 const CACHE_TTL = 30 * 1000; // 30 seconds
 
 /**
- * Fetch all settings from the database (merged with process.env as fallback)
+ * Fetch all settings from the database (fully state-synced in ClickHouse)
  */
 export async function getSettings(forceRefresh = false): Promise<Record<string, string>> {
   if (!forceRefresh && settingsCache && Date.now() - lastFetchTime < CACHE_TTL) {
@@ -41,40 +41,39 @@ export async function getSettings(forceRefresh = false): Promise<Record<string, 
     }
 
     settingsCache = {
-      discord_webhook_url: dbSettings.discord_webhook_url ?? process.env.DISCORD_WEBHOOK_URL ?? '',
-      speedtest_threshold_mbps: dbSettings.speedtest_threshold_mbps ?? process.env.SPEEDTEST_THRESHOLD_MBPS ?? '10',
-      subnet: dbSettings.subnet ?? process.env.SUBNET ?? '192.168.0',
-      subnet_size: dbSettings.subnet_size ?? process.env.SUBNET_SIZE ?? '254',
-      router_admin_user: dbSettings.router_admin_user ?? process.env.ROUTER_ADMIN_USER ?? 'admin',
-      router_admin_pass: dbSettings.router_admin_pass ?? process.env.ROUTER_ADMIN_PASS ?? 'admin',
-      adguard_username: dbSettings.adguard_username ?? process.env.ADGUARD_USERNAME ?? '',
-      adguard_password: dbSettings.adguard_password ?? process.env.ADGUARD_PASSWORD ?? '',
+      discord_webhook_url: dbSettings.discord_webhook_url ?? '',
+      speedtest_threshold_mbps: dbSettings.speedtest_threshold_mbps ?? '10',
+      subnet: dbSettings.subnet ?? '192.168.0',
+      subnet_size: dbSettings.subnet_size ?? '254',
+      router_admin_user: dbSettings.router_admin_user ?? 'admin',
+      router_admin_pass: dbSettings.router_admin_pass ?? 'admin',
+      adguard_username: dbSettings.adguard_username ?? 'admin',
+      adguard_password: dbSettings.adguard_password ?? 'admin1089',
       admin_username: dbSettings.admin_username ?? '',
       admin_password_hash: dbSettings.admin_password_hash ?? '',
-      host_lan_ip: dbSettings.host_lan_ip ?? process.env.HOST_LAN_IP ?? '',
+      host_lan_ip: dbSettings.host_lan_ip ?? '',
     };
     
     lastFetchTime = Date.now();
     return settingsCache;
   } catch (error) {
     console.error('Failed to fetch settings from DB:', error);
-    // Fallback to environment variables
     return {
-      discord_webhook_url: process.env.DISCORD_WEBHOOK_URL ?? '',
-      speedtest_threshold_mbps: process.env.SPEEDTEST_THRESHOLD_MBPS ?? '10',
-      subnet: process.env.SUBNET ?? '192.168.0',
-      subnet_size: process.env.SUBNET_SIZE ?? '254',
-      router_admin_user: process.env.ROUTER_ADMIN_USER ?? 'admin',
-      router_admin_pass: process.env.ROUTER_ADMIN_PASS ?? 'admin',
-      adguard_username: process.env.ADGUARD_USERNAME ?? '',
-      adguard_password: process.env.ADGUARD_PASSWORD ?? '',
+      discord_webhook_url: '',
+      speedtest_threshold_mbps: '10',
+      subnet: '192.168.0',
+      subnet_size: '254',
+      router_admin_user: 'admin',
+      router_admin_pass: 'admin',
+      adguard_username: 'admin',
+      adguard_password: 'admin1089',
       admin_username: '',
       admin_password_hash: '',
-      host_lan_ip: process.env.HOST_LAN_IP ?? '',
+      host_lan_ip: '',
     };
   }
-
 }
+
 
 /**
  * Fetch a single setting

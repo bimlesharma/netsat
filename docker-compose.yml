@@ -3,15 +3,16 @@
 #
 # Usage: docker compose up -d
 # Dashboard: http://localhost:31420
+# AdGuard Control Panel: http://localhost:31421
 
 services:
   clickhouse:
     image: clickhouse/clickhouse-server:latest
     restart: unless-stopped
     environment:
-      - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
-      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
-      - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
+      - CLICKHOUSE_USER=netsat
+      - CLICKHOUSE_PASSWORD=netsat123
+      - CLICKHOUSE_DB=default
     volumes:
       - clickhouse-data:/var/lib/clickhouse
     ulimits:
@@ -29,14 +30,12 @@ services:
       - web_node_modules:/app/node_modules
     ports:
       - "31420:3000"
-    env_file:
-      - .env
     environment:
       - NODE_ENV=development
       - CLICKHOUSE_HOST=http://clickhouse:8123
-      - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
-      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
-      - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
+      - CLICKHOUSE_USER=netsat
+      - CLICKHOUSE_PASSWORD=netsat123
+      - CLICKHOUSE_DB=default
     depends_on:
       - clickhouse
     restart: unless-stopped
@@ -56,14 +55,12 @@ services:
     volumes:
       - .:/app
       - worker_node_modules:/app/node_modules
-    env_file:
-      - .env
     environment:
       - NODE_ENV=development
       - CLICKHOUSE_HOST=http://clickhouse:8123
-      - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
-      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
-      - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
+      - CLICKHOUSE_USER=netsat
+      - CLICKHOUSE_PASSWORD=netsat123
+      - CLICKHOUSE_DB=default
       - ADGUARD_URL=http://adguardhome:80
       # Allow self-signed certs (e.g. D-Link R15 uses HTTPS with a self-signed cert)
       - NODE_TLS_REJECT_UNAUTHORIZED=0

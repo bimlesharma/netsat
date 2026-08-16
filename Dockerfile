@@ -40,11 +40,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # Copy the pruned application from the builder stage
 COPY --from=builder /app ./
 
-# Ensure helper scripts are executable
-RUN chmod +x /app/scripts/*.sh 2>/dev/null || true
-
 # Ensure the container listens on port 3000 internally
 EXPOSE 3000
+
 ENV PORT=3000
 
 # The default command runs the Next.js web app.

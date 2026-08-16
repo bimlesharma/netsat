@@ -540,11 +540,11 @@ async function loadDeviceCache() {
 // ─── AdGuard Home Integration ────────────────────────────────────────────────
 
 async function updateAdguardDNS() {
-  const adguardUser = (await getSetting('adguard_username')) || process.env.ADGUARD_USERNAME || 'admin';
-  const adguardPass = (await getSetting('adguard_password')) || process.env.ADGUARD_PASSWORD || 'admin1089';
+  const adguardUser = (await getSetting('adguard_username')) || 'admin';
+  const adguardPass = (await getSetting('adguard_password')) || 'admin1089';
   if (!adguardUser || !adguardPass) return;
 
-  // Find the genuine host LAN IP (from DB settings, env, or interfaces)
+  // Find the genuine host LAN IP (from DB settings or interfaces)
   let hostIp = '';
   try {
     const savedIp = await getSetting('host_lan_ip');
@@ -552,13 +552,6 @@ async function updateAdguardDNS() {
       hostIp = savedIp;
     }
   } catch {}
-
-  if (!hostIp) {
-    const envIp = process.env.HOST_LAN_IP;
-    if (envIp && (envIp.startsWith('192.168.') || envIp.startsWith('10.'))) {
-      hostIp = envIp;
-    }
-  }
 
   if (!hostIp) {
     const interfaces = os.networkInterfaces();
@@ -575,7 +568,6 @@ async function updateAdguardDNS() {
     }
   }
   if (!hostIp) return;
-
 
   const domain = 'netsat.local';
   const target = hostIp;
@@ -621,11 +613,12 @@ async function updateAdguardDNS() {
 let lastLogTime = new Date(0);
 
 async function syncAdguardLogs() {
-  const adguardUser = (await getSetting('adguard_username')) || process.env.ADGUARD_USERNAME || 'admin';
-  const adguardPass = (await getSetting('adguard_password')) || process.env.ADGUARD_PASSWORD || 'admin1089';
+  const adguardUser = (await getSetting('adguard_username')) || 'admin';
+  const adguardPass = (await getSetting('adguard_password')) || 'admin1089';
   if (!adguardUser || !adguardPass) return;
 
   const adguardUrl = process.env.ADGUARD_URL || 'http://adguardhome:80';
+
 
   try {
     const auth = Buffer.from(`${adguardUser}:${adguardPass}`).toString('base64');
