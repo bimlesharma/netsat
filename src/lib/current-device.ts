@@ -51,18 +51,21 @@ export async function getBrowserLocalIp(): Promise<string | null> {
 /**
  * React hook that identifies the client device accessing the web UI
  * and matches it with a device record in the network database.
+ * Also returns the WAN (public) IP from the server.
  */
 export function useCurrentDevice(devices: Array<{ ip: string; mac: string; hostname?: string; vendor?: string }>) {
   const [currentIp, setCurrentIp] = useState<string | null>(null);
+  const [wanIp, setWanIp] = useState<string | null>(null);
 
   useEffect(() => {
     async function detect() {
-      // 1. Check server-detected client IP
+      // 1. Check server-detected client IP (also fetches WAN IP)
       try {
         const res = await fetch('/api/me');
         const data = await res.json();
         const isPrivate = (ip: string) =>
           ip.startsWith('192.168.') || ip.startsWith('10.') || /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(ip);
+        if (data.wanIp) setWanIp(data.wanIp);
         if (data.clientIp && isPrivate(data.clientIp)) {
           setCurrentIp(data.clientIp);
           return;
@@ -91,6 +94,7 @@ export function useCurrentDevice(devices: Array<{ ip: string; mac: string; hostn
 
   return {
     currentIp,
+    wanIp,
     matchedDevice,
     isCurrentDevice: (ipOrMac: string) =>
       Boolean(

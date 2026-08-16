@@ -11,6 +11,8 @@ export type Settings = {
   adguard_password?: string;
   admin_username?: string;
   admin_password_hash?: string;
+  /** Auto-detected during setup wizard — the host machine's real LAN IP */
+  host_lan_ip?: string;
 };
 
 // Internal cache to avoid querying DB constantly for every check
@@ -49,6 +51,7 @@ export async function getSettings(forceRefresh = false): Promise<Record<string, 
       adguard_password: dbSettings.adguard_password ?? process.env.ADGUARD_PASSWORD ?? '',
       admin_username: dbSettings.admin_username ?? '',
       admin_password_hash: dbSettings.admin_password_hash ?? '',
+      host_lan_ip: dbSettings.host_lan_ip ?? process.env.HOST_LAN_IP ?? '',
     };
     
     lastFetchTime = Date.now();
@@ -67,8 +70,10 @@ export async function getSettings(forceRefresh = false): Promise<Record<string, 
       adguard_password: process.env.ADGUARD_PASSWORD ?? '',
       admin_username: '',
       admin_password_hash: '',
+      host_lan_ip: process.env.HOST_LAN_IP ?? '',
     };
   }
+
 }
 
 /**

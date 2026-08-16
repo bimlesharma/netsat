@@ -31,123 +31,118 @@ Netsat is built with a modern, high-performance stack tailored for rapid time-se
 
 ## 🚀 Getting Started
 
-The recommended and easiest way to run Netsat is via Docker Compose.
+Two commands. That's it.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/bimlesharma/netsat/main/docker-compose.prod.yml -o docker-compose.yml && touch .env
+docker compose up -d
+```
+
+Then open **[http://localhost:31420](http://localhost:31420)** — the setup wizard will guide you through everything.
+
+> **Don't have `curl`?** Just create a `docker-compose.yml` manually — see the full file below.
 
 ### Prerequisites
 
-- Docker and Docker Compose installed.
-- A host machine connected to the subnet you want to monitor (e.g., `192.168.0.x`).
-- Port `31420` (Netsat Dashboard) and Port `53` (DNS) available on the host machine.
+- **Docker** and **Docker Compose** installed on the machine you want to monitor.
+- Port `31420` open for the dashboard. Port `53` open if you want AdGuard DNS.
+- The machine should be connected to your home/office network (wired or Wi-Fi).
 
-### Installation
+### What happens automatically
 
-1. **Create a directory and `docker-compose.yml` file:**
-   ```bash
-   mkdir netsat && cd netsat
-   nano docker-compose.yml
-   ```
-   *Paste the following contents into the file:*
-   ```yaml
-   services:
-     web:
-       image: bimlesharma/netsat:latest
-       ports:
-         - "31420:3000"
-       env_file:
-         - .env
-       environment:
-         - NODE_ENV=production
-         - CLICKHOUSE_HOST=http://clickhouse:8123
-         - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
-         - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
-         - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
-       depends_on:
-         - clickhouse
-       restart: unless-stopped
-       networks:
-         - netsat-network
+| What | How |
+|------|-----|
+| Your device's LAN IP | Detected automatically during the setup wizard — no config needed |
+| Device discovery | ARP scanning + DHCP scraping every 2 minutes |
+| Speed tests | Scheduled every 2 hours via Ookla Speedtest CLI |
+| DNS logs | Synced from AdGuard Home if configured |
 
-     worker:
-       image: bimlesharma/netsat:latest
-       command: ["node", "dist/worker/index.js"]
-       env_file:
-         - .env
-       environment:
-         - NODE_ENV=production
-         - CLICKHOUSE_HOST=http://clickhouse:8123
-         - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
-         - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
-         - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
-         - ADGUARD_URL=http://adguardhome:80
-         - NODE_TLS_REJECT_UNAUTHORIZED=0
-       depends_on:
-         - clickhouse
-       restart: unless-stopped
-       user: root
-       cap_add:
-         - NET_RAW
-       networks:
-         - netsat-network
+### Full `docker-compose.yml` (if you prefer manual setup)
 
-     clickhouse:
-       image: clickhouse/clickhouse-server:latest
-       restart: unless-stopped
-       environment:
-         - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
-         - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
-         - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
-       volumes:
-         - clickhouse-data:/var/lib/clickhouse
-       ulimits:
-         nofile:
-           soft: 262144
-           hard: 262144
-       networks:
-         - netsat-network
+```yaml
+services:
+  web:
+    image: bimlesharma/netsat:latest
+    ports:
+      - "31420:3000"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - CLICKHOUSE_HOST=http://clickhouse:8123
+    depends_on:
+      - clickhouse
+    restart: unless-stopped
+    networks:
+      - netsat-network
 
-     adguardhome:
-       image: bimlesharma/netsat-adguard:latest
-       container_name: adguardhome
-       restart: unless-stopped
-       volumes:
-         - adguard-work:/opt/adguardhome/work
-         - adguard-conf:/opt/adguardhome/conf
-       ports:
-         - "53:53/tcp"
-         - "53:53/udp"
-       networks:
-         - netsat-network
+  worker:
+    image: bimlesharma/netsat:latest
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - CLICKHOUSE_HOST=http://clickhouse:8123
+      - ADGUARD_URL=http://adguardhome:80
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
+    depends_on:
+      - clickhouse
+    restart: unless-stopped
+    user: root
+    cap_add:
+      - NET_RAW
+    command: sh -c "sh /app/scripts/detect-host-ip.sh && node dist/worker/index.js"
+    networks:
+      - netsat-network
 
-   volumes:
-     clickhouse-data:
-     adguard-work:
-     adguard-conf:
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    restart: unless-stopped
+    environment:
+      - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
+      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
+      - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    networks:
+      - netsat-network
 
-   networks:
-     netsat-network:
-       driver: bridge
-   ```
+  adguardhome:
+    image: bimlesharma/netsat-adguard:latest
+    container_name: adguardhome
+    restart: unless-stopped
+    volumes:
+      - adguard-work:/opt/adguardhome/work
+      - adguard-conf:/opt/adguardhome/conf
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+    networks:
+      - netsat-network
 
-2. **Create the Environment File (Required):**
-   Docker requires a `.env` file to exist before booting, even if it is empty. You can add Discord webhooks here later.
-   ```bash
-   touch .env
-   ```
+volumes:
+  clickhouse-data:
+  adguard-work:
+  adguard-conf:
 
-3. **Start the application:**
-   ```bash
-   docker compose up -d
-   ```
+networks:
+  netsat-network:
+    driver: bridge
+```
 
-4. **Run the Setup Wizard:**
-   Open [http://localhost:31420](http://localhost:31420) in your web browser. 
-   
-   Because this is your first time starting Netsat, you will be automatically redirected to the **Setup Wizard**. The wizard will guide you through:
-   - Defining your subnet prefix (e.g., `192.168.0`).
-   - Adding your gateway router and secondary access points to the monitor list.
-   - Configuring optional integrations like Discord webhooks and AdGuard credentials.
+### Setup Wizard
 
-Once finished, the background worker will instantly begin pinging your targets and mapping your network!
+On first launch you'll be redirected to the **Setup Wizard** automatically. It will:
+- Let you create an admin username and password
+- Detect your network subnet (e.g. `192.168.0`)
+- Add your router(s) to monitor
+- Configure optional integrations (Discord alerts, AdGuard)
+
+Once finished, monitoring starts immediately.
 
 ---
 

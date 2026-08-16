@@ -1,3 +1,9 @@
+# docker-compose.yml — Development environment.
+# Mounts local source files and runs with hot-reload.
+#
+# Usage: docker compose up -d
+# Dashboard: http://localhost:31420
+
 services:
   clickhouse:
     image: clickhouse/clickhouse-server:latest
@@ -28,10 +34,19 @@ services:
     environment:
       - NODE_ENV=development
       - CLICKHOUSE_HOST=http://clickhouse:8123
+      - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
+      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
+      - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
     depends_on:
       - clickhouse
     restart: unless-stopped
-    command: sh -c "apk add --no-cache curl gcompat tar && (curl -s https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux-x86_64.tgz | tar -xz -C /usr/local/bin speedtest || true) && npm install && npm run dev"
+    command: >
+      sh -c "
+        apk add --no-cache curl gcompat tar &&
+        (curl -s https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux-x86_64.tgz | tar -xz -C /usr/local/bin speedtest || true) &&
+        npm install &&
+        npm run dev
+      "
     networks:
       - netsat-network
 
@@ -46,8 +61,11 @@ services:
     environment:
       - NODE_ENV=development
       - CLICKHOUSE_HOST=http://clickhouse:8123
+      - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
+      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
+      - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
       - ADGUARD_URL=http://adguardhome:80
-      # Allow self-signed certs for D-Link R15 which uses HTTPS with a self-signed cert
+      # Allow self-signed certs (e.g. D-Link R15 uses HTTPS with a self-signed cert)
       - NODE_TLS_REJECT_UNAUTHORIZED=0
     depends_on:
       - clickhouse
@@ -55,7 +73,13 @@ services:
     user: root
     cap_add:
       - NET_RAW
-    command: sh -c "apk add --no-cache iputils bind-tools arp-scan curl libstdc++ gcompat tar && (curl -s https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux-x86_64.tgz | tar -xz -C /usr/local/bin speedtest || true) && npm install && npx tsx src/worker/index.ts"
+    command: >
+      sh -c "
+        apk add --no-cache iputils bind-tools arp-scan curl libstdc++ gcompat tar &&
+        (curl -s https://install.speedtest.net/app/cli/ookla-speedtest-1.2.0-linux-x86_64.tgz | tar -xz -C /usr/local/bin speedtest || true) &&
+        npm install &&
+        npx tsx src/worker/index.ts
+      "
     networks:
       - netsat-network
 

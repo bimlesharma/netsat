@@ -232,15 +232,26 @@ function getHostInterfaces(): ArpEntry[] {
   const list: ArpEntry[] = [];
   for (const [name, addrs] of Object.entries(ifaces)) {
     if (!addrs) continue;
-    // Ignore Docker virtual bridge interfaces
-    if (name.startsWith('br-') || name.startsWith('docker') || name.startsWith('veth') || name.startsWith('tailscale')) continue;
-    
+    // Ignore Docker virtual bridge interfaces AND the container's own eth0/docker bridge IPs.
+    // Docker bridge networks are typically on 172.16–31.x — those are NOT real LAN hosts.
+    if (
+      name.startsWith('br-') ||
+      name.startsWith('docker') ||
+      name.startsWith('veth') ||
+      name.startsWith('tailscale')
+    ) continue;
+
     for (const addr of addrs) {
-      if (
-        addr.family === 'IPv4' &&
-        !addr.internal &&
-        (addr.address.startsWith('192.168.') || addr.address.startsWith('10.') || /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(addr.address))
-      ) {
+      if (addr.family !== 'IPv4' || addr.internal) continue;
+
+      // Accept only genuine residential LAN ranges: 192.168.x.x and 10.x.x.x
+      // Explicitly EXCLUDE 172.16-31.x — that entire block is used by Docker bridge networks
+      // and will never be a real physical LAN device on a home/office network.
+      const isLan =
+        addr.address.startsWith('192.168.') ||
+        addr.address.startsWith('10.');
+
+      if (isLan) {
         list.push({ ip: addr.address, mac: addr.mac.toLowerCase() });
       }
     }
@@ -317,12 +328,28 @@ async function upsertDevice(
 async function runArpScan() {
   console.log('[arp] Starting ARP scan with arp-scan...');
   try {
-    const hostIfaces = getHostInterfaces();
-    if (hostIfaces.length > 0) {
-      try {
-        fs.writeFileSync('/app/.host_ip', JSON.stringify(hostIfaces[0]));
-      } catch {}
+    // Priority: DB settings (saved during setup wizard) > env var > interface detection.
+    // The DB value is set automatically when the user completes setup — zero config needed.
+    const isRealLan = (ip: string) => ip.startsWith('192.168.') || ip.startsWith('10.');
+    let knownHostIp = '';
+    try {
+      const savedIp = await getSetting('host_lan_ip');
+      if (savedIp && isRealLan(savedIp)) knownHostIp = savedIp;
+    } catch {}
+    if (!knownHostIp) {
+      const envIp = process.env.HOST_LAN_IP;
+      if (envIp && isRealLan(envIp)) knownHostIp = envIp;
     }
+
+    let hostIfaces = getHostInterfaces();
+    if (knownHostIp) {
+      const envEntry: ArpEntry = { ip: knownHostIp, mac: hostIfaces[0]?.mac || '' };
+      hostIfaces = [envEntry, ...hostIfaces.filter(h => h.ip !== knownHostIp)];
+    }
+    if (hostIfaces.length > 0) {
+      try { fs.writeFileSync('/app/.host_ip', JSON.stringify(hostIfaces[0])); } catch {}
+    }
+
 
     const [scannedEntries, knownMacs] = await Promise.all([
       runArpScanBinary(),
@@ -523,7 +550,8 @@ async function updateAdguardDNS() {
   for (const name of Object.keys(interfaces)) {
     for (const iface of interfaces[name] || []) {
       if (iface.family === 'IPv4' && !iface.internal) {
-        if (iface.address.startsWith('192.168.') || iface.address.startsWith('10.') || iface.address.match(/^172\.(1[6-9]|2[0-9]|3[0-1])\./)) {
+        // Only accept genuine LAN ranges; exclude 172.16-31 (Docker bridge)
+        if (iface.address.startsWith('192.168.') || iface.address.startsWith('10.')) {
           hostIp = iface.address;
           break;
         }

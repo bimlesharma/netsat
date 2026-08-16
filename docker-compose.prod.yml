@@ -1,0 +1,85 @@
+# docker-compose.prod.yml — Production deployment using pre-built images.
+#
+# Usage:
+#   touch .env               # create an empty env file (required by Docker)
+#   docker compose -f docker-compose.prod.yml up -d
+#   open http://localhost:31420   # complete the setup wizard
+
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    restart: unless-stopped
+    environment:
+      - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
+      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
+      - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    networks:
+      - netsat-network
+
+  web:
+    image: bimlesharma/netsat:latest
+    ports:
+      - "31420:3000"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - CLICKHOUSE_HOST=http://clickhouse:8123
+      - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
+      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
+      - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
+    depends_on:
+      - clickhouse
+    restart: unless-stopped
+    networks:
+      - netsat-network
+
+  worker:
+    image: bimlesharma/netsat:latest
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - CLICKHOUSE_HOST=http://clickhouse:8123
+      - CLICKHOUSE_USER=${CLICKHOUSE_USER:-netsat}
+      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-netsat123}
+      - CLICKHOUSE_DB=${CLICKHOUSE_DB:-default}
+      - ADGUARD_URL=http://adguardhome:80
+      - NODE_TLS_REJECT_UNAUTHORIZED=0
+    depends_on:
+      - clickhouse
+    restart: unless-stopped
+    user: root
+    cap_add:
+      - NET_RAW
+    command: node dist/worker/index.js
+    networks:
+      - netsat-network
+
+  adguardhome:
+    image: bimlesharma/netsat-adguard:latest
+    container_name: adguardhome
+    restart: unless-stopped
+    volumes:
+      - adguard-work:/opt/adguardhome/work
+      - adguard-conf:/opt/adguardhome/conf
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+    networks:
+      - netsat-network
+
+volumes:
+  clickhouse-data:
+  adguard-work:
+  adguard-conf:
+
+networks:
+  netsat-network:
+    driver: bridge

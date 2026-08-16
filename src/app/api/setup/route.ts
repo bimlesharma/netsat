@@ -80,12 +80,33 @@ export async function POST(req: Request) {
 
     const passwordHash = await hashPassword(admin_password);
 
+    // ── Capture the real client LAN IP automatically ──────────────────────────
+    // The browser completing setup IS on the real LAN. Docker's port-mapping
+    // preserves the source IP for external connections (via iptables DNAT), so
+    // the request headers reveal the actual physical LAN IP — no env var needed.
+    let detectedHostLanIp = '';
+    const forwarded = req.headers.get('x-forwarded-for');
+    const realIp = req.headers.get('x-real-ip');
+    let clientIp = forwarded ? forwarded.split(',')[0].trim() : realIp || '';
+    if (clientIp.startsWith('::ffff:')) clientIp = clientIp.substring(7);
+
+    // Accept only genuine LAN IPs — exclude Docker bridge 172.16-31.x
+    const isGenuineLanIp = (ip: string) =>
+      ip.startsWith('192.168.') || ip.startsWith('10.');
+
+    if (clientIp && isGenuineLanIp(clientIp)) {
+      detectedHostLanIp = clientIp;
+    }
+
     const settingsToSave: Record<string, string> = {
       subnet,
       subnet_size: '254',
       admin_username,
       admin_password_hash: passwordHash,
     };
+    // Persist the detected LAN IP so /api/me and the worker always have it —
+    // zero manual configuration required for any user.
+    if (detectedHostLanIp) settingsToSave.host_lan_ip = detectedHostLanIp;
     if (router_admin_user) settingsToSave.router_admin_user = router_admin_user;
     if (router_admin_pass) settingsToSave.router_admin_pass = router_admin_pass;
     if (discord_webhook_url) settingsToSave.discord_webhook_url = discord_webhook_url;
@@ -108,7 +129,7 @@ export async function POST(req: Request) {
       format: 'JSONEachRow',
     });
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, detectedHostLanIp });
   } catch (error) {
     console.error('[setup] Error completing setup:', error);
     return NextResponse.json({ error: 'Setup failed' }, { status: 500 });

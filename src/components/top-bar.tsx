@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
-import { Search, Clock, X, Terminal } from 'lucide-react';
+import { Search, Clock, X, Terminal, Globe, Wifi } from 'lucide-react';
 import { useTopBar } from '@/lib/topbar-context';
 import { formatIST } from '@/lib/time';
 
@@ -19,12 +19,25 @@ export function TopBar() {
   const pathname = usePathname();
   const { searchQuery, setSearchQuery, searchPlaceholder, clearSearch } = useTopBar();
   const [currentTime, setCurrentTime] = useState<string>('');
+  const [lanIp, setLanIp] = useState<string>('');
+  const [wanIp, setWanIp] = useState<string>('');
 
   useEffect(() => {
     const update = () => setCurrentTime(formatIST(new Date(), 'HH:mm:ss'));
     update();
     const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
+  }, []);
+
+  // Fetch LAN + WAN IPs from /api/me once on mount
+  useEffect(() => {
+    fetch('/api/me')
+      .then(r => r.json())
+      .then(data => {
+        if (data.clientIp) setLanIp(data.clientIp);
+        if (data.wanIp) setWanIp(data.wanIp);
+      })
+      .catch(() => {});
   }, []);
 
   const openCommandPalette = () => {
@@ -79,14 +92,36 @@ export function TopBar() {
         </div>
       </div>
 
-      {/* Right: Dynamic Page Actions Slot + IST Clock + Status Dot */}
+      {/* Right: Dynamic Page Actions Slot + IP Badges + IST Clock */}
       <div className="flex items-center gap-2 shrink-0 text-xs font-mono">
         {/* Dynamic Page Actions Portal Slot */}
         <div id="topbar-actions-slot" className="flex items-center gap-1.5 empty:hidden border-r border-white/[0.08] pr-2 mr-0.5" />
 
+        {/* LAN IP badge */}
+        {lanIp && (
+          <div
+            className="hidden md:flex items-center gap-1 text-[10px] font-mono text-zinc-400 bg-zinc-900/60 border border-white/[0.06] px-1.5 py-0.5 rounded"
+            title={`Your device LAN IP: ${lanIp}`}
+          >
+            <Wifi size={9} className="text-emerald-500 shrink-0" />
+            <span className="text-zinc-300">{lanIp}</span>
+          </div>
+        )}
+
+        {/* WAN IP badge */}
+        {wanIp && (
+          <div
+            className="hidden lg:flex items-center gap-1 text-[10px] font-mono text-zinc-400 bg-zinc-900/60 border border-white/[0.06] px-1.5 py-0.5 rounded"
+            title={`Public WAN IP: ${wanIp}`}
+          >
+            <Globe size={9} className="text-blue-400 shrink-0" />
+            <span className="text-zinc-400">{wanIp}</span>
+          </div>
+        )}
+
         {/* Live IST Clock */}
         {currentTime && (
-          <div className="hidden lg:flex items-center gap-1 text-[10.5px] text-zinc-400 bg-zinc-900/60 border border-white/[0.06] px-1.5 py-0.5 rounded">
+          <div className="hidden xl:flex items-center gap-1 text-[10.5px] text-zinc-400 bg-zinc-900/60 border border-white/[0.06] px-1.5 py-0.5 rounded">
             <Clock size={10} className="text-zinc-500" />
             <span>{currentTime}</span>
           </div>

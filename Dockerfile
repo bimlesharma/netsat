@@ -11,7 +11,8 @@ COPY . .
 # Build the Next.js frontend and API
 RUN npm run build
 # Compile the background worker from TS to native JS
-RUN npx tsc src/worker/index.ts --outDir dist --noEmit false --module commonjs --esModuleInterop --target es2022
+RUN npm run build:worker
+
 # Prune massive devDependencies (like Playwright) to reduce image size by ~600MB
 RUN npm prune --omit=dev
 # Remove Next.js build cache to save another ~150MB+
@@ -38,6 +39,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 
 # Copy the pruned application from the builder stage
 COPY --from=builder /app ./
+
+# Ensure helper scripts are executable
+RUN chmod +x /app/scripts/*.sh 2>/dev/null || true
 
 # Ensure the container listens on port 3000 internally
 EXPOSE 3000
